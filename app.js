@@ -498,7 +498,7 @@ function jsonOut(obj) {
     const resolved = theme === 'dark' ? 'dark' : 'light';
     document.documentElement.setAttribute('data-theme', resolved);
     const metaTheme = document.getElementById('meta-theme-color');
-    if (metaTheme) metaTheme.setAttribute('content', resolved === 'dark' ? '#0b1120' : '#0d9488');
+    if (metaTheme) metaTheme.setAttribute('content', resolved === 'dark' ? '#0d0d0f' : '#f6f6f3');
     document.getElementById('icon-theme-sun')?.classList.toggle('hidden', resolved === 'light');
     document.getElementById('icon-theme-moon')?.classList.toggle('hidden', resolved === 'dark');
   }
@@ -1165,21 +1165,23 @@ function jsonOut(obj) {
     document.getElementById('btn-cycle-label').textContent = cycle.label;
 
     const navBadge = document.getElementById('nav-uncat-badge');
-    if (navBadge) {
+    const mobBadge = document.getElementById('mob-uncat-badge');
+    [navBadge, mobBadge].forEach(b => {
+      if (!b) return;
       if (summary.uncatTotalCount > 0) {
-        navBadge.textContent = summary.uncatTotalCount;
-        navBadge.classList.remove('hidden');
+        b.textContent = summary.uncatTotalCount;
+        b.classList.remove('hidden');
       } else {
-        navBadge.classList.add('hidden');
+        b.classList.add('hidden');
       }
-    }
+    });
 
     const shiftNote = cycle.startPayday.shifted
       ? `<span class="badge badge-warning">Dimajukan dari tgl 25 (${esc(cycle.startPayday.reasons.join(', '))})</span>`
-      : `<span class="badge badge-success">Tgl 25 hari kerja normal</span>`;
+      : `<span class="badge badge-neutral">Tgl 25 hari kerja normal</span>`;
 
     const statusText = summary.cycleStatus === 'active'
-      ? `<strong class="text-primary tabular">${summary.daysRemaining} hari lagi</strong> menuju gajian berikutnya (${formatDateID(cycle.nextPaydayDate, true)})`
+      ? `<strong class="tabular">${summary.daysRemaining} hari lagi</strong> menuju gajian (${formatDateID(cycle.nextPaydayDate, true)})`
       : summary.cycleStatus === 'upcoming'
         ? `Siklus mendatang (${cycle.totalDays} hari)`
         : `Siklus selesai (${cycle.totalDays} hari)`;
@@ -1188,7 +1190,7 @@ function jsonOut(obj) {
       <div class="row-wrap">
         <span class="font-bold tabular">${formatDateID(cycle.start, true)} — ${formatDateID(cycle.end, true)}</span>
         ${shiftNote}
-        ${!isCurrent ? `<button id="btn-jump-today" class="btn btn-ghost btn-sm text-primary" style="padding:2px 6px;">Kembali ke sekarang</button>` : ''}
+        ${!isCurrent ? `<button id="btn-jump-today" class="btn btn-ghost btn-sm" style="padding:2px 6px; text-decoration:underline;">Kembali ke sekarang</button>` : ''}
       </div>
       <div class="muted">${statusText}</div>
     `;
@@ -1198,7 +1200,7 @@ function jsonOut(obj) {
       renderAll();
     });
 
-    document.querySelectorAll('.tab-btn').forEach(btn => {
+    document.querySelectorAll('.tab-btn, .mobile-nav-btn').forEach(btn => {
       btn.classList.toggle('active', btn.dataset.tab === currentTab);
     });
     updateSyncIndicators();
@@ -1875,7 +1877,7 @@ Atau tempel tabel myBCA Web / CSV KlikBCA / e-Statement PDF..."></textarea>
     return `
       <div class="stack">
         <!-- CLOUD SYNC CARD (HP <-> KOMPUTER) -->
-        <div class="card card-pad stack-sm" style="border-color:${isSyncReady ? 'var(--success)' : 'var(--primary)'};">
+        <div class="card card-pad stack-sm">
           <div class="row-between">
             <div>
               <div class="row-wrap">
@@ -1983,7 +1985,7 @@ Atau tempel tabel myBCA Web / CSV KlikBCA / e-Statement PDF..."></textarea>
             <h3 class="h3">PWA Offline &amp; Backup Manual</h3>
             <div class="surface-subtle text-xs" style="padding:10px 12px;">
               <div><strong>Status Offline:</strong> <span class="muted">${esc(swStatusText)}</span></div>
-              <div class="muted" style="margin-top:4px;">Tips Netlify: jika memakai Netlify Drop sementara, daftar akun Netlify gratis (atau pakai Cloudflare Pages / GitHub Pages) agar bar pratinjau bawaan Netlify hilang.</div>
+              <div class="muted" style="margin-top:4px;">Buka link GitHub Pages di Chrome Android → menu <strong>⋮</strong> → <strong>Tambahkan ke Layar Utama / Install App</strong> untuk tampilan penuh seperti aplikasi native.</div>
             </div>
             <div class="row-wrap">
               <button id="btn-export-json" class="btn btn-secondary btn-sm">Unduh Backup (.JSON)</button>
@@ -2710,7 +2712,7 @@ Atau tempel tabel myBCA Web / CSV KlikBCA / e-Statement PDF..."></textarea>
     bindTabEvents(cycle);
   }
 
-  document.querySelectorAll('.tab-btn').forEach(btn => {
+  document.querySelectorAll('.tab-btn, .mobile-nav-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       currentTab = btn.dataset.tab;
       renderAll();

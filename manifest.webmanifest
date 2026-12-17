@@ -1,13 +1,13 @@
 {
   "name": "GajianFlow — Budget Siklus 25 & Mutasi myBCA",
   "short_name": "GajianFlow",
-  "description": "Aplikasi budgeting siklus gajian tanggal 25 weekday Indonesia, pencatatan realisasi anggaran per kategori, dan konverter mutasi rekening myBCA (offline).",
+  "description": "Aplikasi budgeting siklus gajian tanggal 25 weekday Indonesia, kategori buatan sendiri, sinkronisasi Google Sheets, dan konverter mutasi myBCA.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#0f172a",
-  "theme_color": "#0d9488",
+  "background_color": "#18181b",
+  "theme_color": "#18181b",
   "lang": "id-ID",
   "categories": ["finance", "productivity"],
   "icons": [

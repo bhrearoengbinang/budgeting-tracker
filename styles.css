@@ -1,62 +1,64 @@
-/* GajianFlow PWA — 100% Offline Standalone Stylesheet (v2) */
+/* GajianFlow PWA v3 — Quiet Minimalist Finance Design System (Offline Standalone) */
 :root {
-  --bg: #f8fafc;
+  --bg: #f6f6f3;
   --surface: #ffffff;
-  --surface-subtle: #f1f5f9;
-  --border: #e2e8f0;
-  --border-strong: #cbd5e1;
-  --text: #0f172a;
-  --text-muted: #64748b;
-  --placeholder: #94a3b8;
-  --primary: #0d9488;
-  --primary-hover: #0f766e;
-  --primary-fg: #ffffff;
-  --primary-soft: rgba(13, 148, 136, 0.12);
-  --success: #16a34a;
-  --success-soft: rgba(22, 163, 74, 0.12);
-  --warning: #d97706;
-  --warning-soft: rgba(217, 119, 6, 0.14);
-  --error: #dc2626;
-  --error-soft: rgba(220, 38, 38, 0.12);
-  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
-  --shadow-lg: 0 18px 42px rgba(15, 23, 42, 0.18);
-  --chart-1: #0d9488;
-  --chart-2: #2563eb;
-  --chart-3: #d97706;
-  --chart-4: #0891b2;
-  --chart-5: #e11d48;
-  --chart-6: #4f46e5;
+  --surface-subtle: #f0efea;
+  --surface-glass: rgba(255, 255, 255, 0.88);
+  --border: #e6e4de;
+  --border-strong: #d4d1c9;
+  --text: #18181b;
+  --text-muted: #71717a;
+  --placeholder: #a1a1aa;
+  --primary: #18181b;
+  --primary-hover: #27272a;
+  --primary-fg: #fafafa;
+  --primary-soft: rgba(24, 24, 27, 0.06);
+  --success: #166534;
+  --success-soft: rgba(22, 101, 52, 0.09);
+  --warning: #92400e;
+  --warning-soft: rgba(146, 64, 14, 0.10);
+  --error: #991b1b;
+  --error-soft: rgba(153, 27, 27, 0.09);
+  --shadow-sm: 0 1px 2px rgba(24, 24, 27, 0.04);
+  --shadow-lg: 0 16px 40px rgba(24, 24, 27, 0.12);
+  --chart-1: #3f3f46;
+  --chart-2: #4a6b5d;
+  --chart-3: #5b7083;
+  --chart-4: #8a7356;
+  --chart-5: #6e6277;
+  --chart-6: #8f5b4a;
   --radius: 14px;
   --radius-sm: 10px;
 }
 
 [data-theme="dark"] {
-  --bg: #0b1120;
-  --surface: #111a2e;
-  --surface-subtle: #18233a;
-  --border: #24324d;
-  --border-strong: #334566;
-  --text: #f1f5f9;
-  --text-muted: #94a3b8;
-  --placeholder: #64748b;
-  --primary: #14b8a6;
-  --primary-hover: #2dd4bf;
-  --primary-fg: #042f2e;
-  --primary-soft: rgba(20, 184, 166, 0.16);
-  --success: #22c55e;
-  --success-soft: rgba(34, 197, 94, 0.15);
-  --warning: #f59e0b;
-  --warning-soft: rgba(245, 158, 11, 0.16);
+  --bg: #0d0d0f;
+  --surface: #151518;
+  --surface-subtle: #1d1d22;
+  --surface-glass: rgba(21, 21, 24, 0.88);
+  --border: #25252b;
+  --border-strong: #36363f;
+  --text: #f4f4f5;
+  --text-muted: #9a9aa6;
+  --placeholder: #656572;
+  --primary: #f4f4f5;
+  --primary-hover: #e4e4e7;
+  --primary-fg: #0d0d0f;
+  --primary-soft: rgba(244, 244, 245, 0.09);
+  --success: #4ade80;
+  --success-soft: rgba(74, 222, 128, 0.12);
+  --warning: #fbbf24;
+  --warning-soft: rgba(251, 191, 36, 0.12);
   --error: #f87171;
-  --error-soft: rgba(248, 113, 113, 0.16);
-  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
-  --shadow-lg: 0 22px 50px rgba(0, 0, 0, 0.55);
-  --chart-1: #14b8a6;
-  --chart-2: #60a5fa;
-  --chart-3: #fbbf24;
-  --chart-4: #22d3ee;
-  --chart-5: #fb7185;
-  --chart-6: #818cf8;
+  --error-soft: rgba(248, 113, 113, 0.12);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.52);
+  --chart-1: #a1a1aa;
+  --chart-2: #6ea88f;
+  --chart-3: #7d98b3;
+  --chart-4: #b59b78;
+  --chart-5: #9d8ca8;
+  --chart-6: #b8816e;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -70,6 +72,7 @@ html, body {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   font-size: 14px;
   line-height: 1.5;
+  letter-spacing: -0.005em;
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
 }
@@ -78,11 +81,11 @@ html, body {
 .hidden { display: none !important; }
 .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* Layout Shell — generous bottom padding so Netlify preview bar / Android gesture bar never covers content */
+/* Layout Shell */
 .app-shell {
-  max-width: 1120px;
+  max-width: 1080px;
   margin: 0 auto;
-  padding: 14px 14px calc(108px + env(safe-area-inset-bottom, 0px));
+  padding: 16px 14px calc(86px + env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -90,8 +93,8 @@ html, body {
 
 @media (min-width: 768px) {
   .app-shell {
-    padding: 24px 24px 64px;
-    gap: 18px;
+    padding: 28px 28px 48px;
+    gap: 20px;
   }
 }
 
@@ -99,7 +102,7 @@ html, body {
 .app-header {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 
 @media (min-width: 768px) {
@@ -125,29 +128,32 @@ html, body {
 }
 
 .brand-icon {
-  width: 38px;
-  height: 38px;
-  border-radius: 11px;
-  background: var(--primary-soft);
-  color: var(--primary);
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--primary);
+  color: var(--primary-fg);
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  font-weight: 800;
+  font-size: 13px;
+  letter-spacing: -0.03em;
 }
 
 .brand-title-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   flex-wrap: wrap;
 }
 
 .brand-title {
   margin: 0;
-  font-size: 18px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
 }
 
 .brand-sub {
@@ -167,7 +173,7 @@ html, body {
 .header-actions-inline {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
 }
 
 .cycle-switcher {
@@ -175,103 +181,122 @@ html, body {
   align-items: center;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 3px;
+  border-radius: 10px;
+  padding: 2px;
   gap: 2px;
-  box-shadow: var(--shadow-sm);
 }
 
 .cycle-label-btn {
   border: none;
   background: transparent;
   color: var(--text);
-  font-weight: 700;
+  font-weight: 600;
   font-size: 13px;
-  padding: 6px 10px;
-  border-radius: 8px;
+  padding: 5px 10px;
+  border-radius: 7px;
   cursor: pointer;
 }
 .cycle-label-btn:hover { background: var(--surface-subtle); }
 
-/* Sticky Top Navigation (works cleanly on BOTH Smartphone & Desktop — zero collision with Netlify bottom bar!) */
-.top-nav-wrap {
-  position: sticky;
-  top: 0;
-  z-index: 30;
-  background: color-mix(in srgb, var(--bg) 92%, transparent);
-  backdrop-filter: blur(8px);
-  padding: 6px 0;
-  margin: 0 -14px;
-  padding-left: 14px;
-  padding-right: 14px;
+/* Desktop Top Tabs */
+.desktop-tabs {
+  display: none;
   border-bottom: 1px solid var(--border);
+  gap: 2px;
+  overflow-x: auto;
 }
 
 @media (min-width: 768px) {
-  .top-nav-wrap {
-    margin: 0;
-    padding: 0;
-    background: var(--bg);
-    backdrop-filter: none;
-  }
+  .desktop-tabs { display: flex; }
 }
-
-.top-nav {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-}
-.top-nav::-webkit-scrollbar { display: none; }
 
 .tab-btn {
-  border: 1px solid var(--border);
-  background: var(--surface);
+  border: none;
+  background: transparent;
   color: var(--text-muted);
-  font-size: 12.5px;
-  font-weight: 600;
-  padding: 8px 12px;
-  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 10px 14px;
+  border-bottom: 2px solid transparent;
   cursor: pointer;
   white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  flex-shrink: 0;
-  transition: color 140ms ease, background 140ms ease, border-color 140ms ease;
+  transition: color 140ms ease, border-color 140ms ease;
 }
-.tab-btn:hover { color: var(--text); border-color: var(--border-strong); }
+.tab-btn:hover { color: var(--text); }
 .tab-btn.active {
-  background: var(--primary);
-  color: var(--primary-fg);
-  border-color: var(--primary);
+  color: var(--text);
+  border-bottom-color: var(--primary);
+  font-weight: 600;
 }
-.tab-btn.active .badge-warning {
-  background: rgba(255, 255, 255, 0.25);
-  color: var(--primary-fg);
+
+/* Restored Native-Feeling Mobile Bottom Navigation (< 768px) */
+.mobile-nav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  background: var(--surface-glass);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-top: 1px solid var(--border);
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  padding: 6px 6px calc(8px + env(safe-area-inset-bottom, 0px));
 }
 
 @media (min-width: 768px) {
-  .tab-btn {
-    border: none;
-    background: transparent;
-    border-radius: 0;
-    border-bottom: 2px solid transparent;
-    padding: 10px 14px;
-    font-size: 13px;
-  }
-  .tab-btn:hover { border-color: transparent; color: var(--text); }
-  .tab-btn.active {
-    background: transparent;
-    color: var(--primary);
-    border-bottom-color: var(--primary);
-  }
-  .tab-btn.active .badge-warning {
-    background: var(--warning-soft);
-    color: var(--warning);
-  }
+  .mobile-nav { display: none; }
+}
+
+.mobile-nav-btn {
+  position: relative;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 6px 2px;
+  font-size: 10.5px;
+  font-weight: 500;
+  cursor: pointer;
+  border-radius: 10px;
+  transition: color 140ms ease;
+}
+.mobile-nav-btn.active {
+  color: var(--text);
+  font-weight: 700;
+}
+.mobile-nav-btn.active::before {
+  content: "";
+  position: absolute;
+  top: -6px;
+  width: 24px;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--primary);
+}
+.mobile-nav-badge {
+  position: absolute;
+  top: 2px;
+  right: calc(50% - 17px);
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--warning);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 /* Cards & Surfaces */
@@ -282,7 +307,7 @@ html, body {
   box-shadow: var(--shadow-sm);
 }
 
-.card-pad { padding: 15px; }
+.card-pad { padding: 16px; }
 @media (min-width: 768px) { .card-pad { padding: 20px; } }
 
 .surface-subtle {
@@ -293,7 +318,7 @@ html, body {
 
 /* Cycle Banner */
 .cycle-banner {
-  padding: 11px 15px;
+  padding: 11px 16px;
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -309,14 +334,14 @@ html, body {
 
 /* PWA Install Banner */
 .install-banner {
-  padding: 12px 15px;
+  padding: 12px 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-  border-color: var(--primary);
-  background: var(--primary-soft);
+  border-color: var(--border-strong);
+  background: var(--surface);
 }
 
 /* Buttons */
@@ -331,13 +356,13 @@ html, body {
   padding: 8px 14px;
   cursor: pointer;
   border: 1px solid transparent;
-  transition: opacity 140ms ease, background 140ms ease, transform 90ms ease;
+  transition: opacity 140ms ease, background 140ms ease, border-color 140ms ease, transform 90ms ease;
   text-decoration: none;
 }
 .btn:active { transform: scale(0.98); }
-.btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .btn-sm { padding: 6px 11px; font-size: 12px; }
-.btn-icon { padding: 7px; border-radius: 10px; }
+.btn-icon { padding: 7px; border-radius: 9px; }
 
 .btn-primary {
   background: var(--primary);
@@ -346,11 +371,11 @@ html, body {
 .btn-primary:hover { background: var(--primary-hover); }
 
 .btn-secondary {
-  background: var(--surface-subtle);
+  background: var(--surface);
   color: var(--text);
-  border-color: var(--border);
+  border-color: var(--border-strong);
 }
-.btn-secondary:hover { border-color: var(--border-strong); }
+.btn-secondary:hover { background: var(--surface-subtle); }
 
 .btn-ghost {
   background: transparent;
@@ -364,7 +389,7 @@ html, body {
 }
 .btn-danger-ghost:hover { background: var(--error-soft); }
 
-/* Badges */
+/* Badges — understated editorial pills */
 .badge {
   display: inline-flex;
   align-items: center;
@@ -375,7 +400,7 @@ html, body {
   font-weight: 600;
   white-space: nowrap;
 }
-.badge-primary { background: var(--primary-soft); color: var(--primary); }
+.badge-primary { background: var(--primary-soft); color: var(--text); }
 .badge-success { background: var(--success-soft); color: var(--success); }
 .badge-warning { background: var(--warning-soft); color: var(--warning); }
 .badge-error { background: var(--error-soft); color: var(--error); }
@@ -386,7 +411,7 @@ html, body {
   width: 100%;
   background: var(--surface);
   color: var(--text);
-  border: 1.5px solid var(--border-strong);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
   padding: 9px 12px;
   font-size: 13px;
@@ -411,7 +436,7 @@ html, body {
   color: var(--text-muted);
   pointer-events: none;
 }
-.input-with-prefix { padding-left: 34px; text-align: right; font-weight: 700; }
+.input-with-prefix { padding-left: 34px; text-align: right; font-weight: 600; }
 
 /* Grid Helpers */
 .stack { display: flex; flex-direction: column; gap: 16px; }
@@ -465,7 +490,6 @@ html, body {
   .import-grid { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
 }
 
-/* Quick Add Category Inline Bar */
 .quick-add-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -480,18 +504,18 @@ html, body {
 
 /* KPI Card */
 .kpi-label { font-size: 12px; color: var(--text-muted); font-weight: 500; }
-.kpi-value { font-size: 20px; font-weight: 800; letter-spacing: -0.02em; margin: 4px 0; }
+.kpi-value { font-size: 21px; font-weight: 700; letter-spacing: -0.025em; margin: 4px 0; }
 .kpi-sub { font-size: 12px; color: var(--text-muted); }
 
 /* Progress Bar */
 .progress-track {
   width: 100%;
-  height: 8px;
+  height: 6px;
   background: var(--border);
   border-radius: 999px;
   overflow: hidden;
 }
-.progress-track-sm { height: 6px; }
+.progress-track-sm { height: 5px; }
 .progress-fill {
   height: 100%;
   border-radius: 999px;
@@ -500,7 +524,7 @@ html, body {
 
 /* Dropzone */
 .dropzone {
-  border: 1.5px dashed var(--border-strong);
+  border: 1px dashed var(--border-strong);
   border-radius: 12px;
   background: var(--surface-subtle);
   padding: 20px 14px;
@@ -511,7 +535,7 @@ html, body {
   text-align: center;
   gap: 6px;
   cursor: pointer;
-  min-height: 135px;
+  min-height: 130px;
   transition: border-color 150ms ease, background 150ms ease;
 }
 .dropzone:hover, .dropzone.dragover {
@@ -560,9 +584,9 @@ tbody tr:hover { background: var(--surface-subtle); }
   padding: 10px;
   text-align: center;
   border-radius: 10px;
-  border: 1.5px solid var(--border);
+  border: 1px solid var(--border-strong);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
   transition: border-color 140ms ease, background 140ms ease;
 }
@@ -582,32 +606,38 @@ tbody tr:hover { background: var(--surface-subtle); }
   position: fixed;
   inset: 0;
   z-index: 60;
-  background: rgba(2, 6, 23, 0.58);
+  background: rgba(9, 9, 11, 0.52);
   backdrop-filter: blur(4px);
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: center;
-  padding: 14px;
+  padding: 0;
+}
+@media (min-width: 640px) {
+  .modal-backdrop { align-items: center; padding: 16px; }
 }
 .modal-panel {
   width: 100%;
-  max-width: 500px;
+  max-width: 480px;
   max-height: 88vh;
   overflow-y: auto;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 16px;
-  padding: 20px;
+  border-radius: 18px 18px 0 0;
+  padding: 20px 20px calc(20px + env(safe-area-inset-bottom, 0px));
   box-shadow: var(--shadow-lg);
   animation: slideUp 180ms ease-out;
 }
+@media (min-width: 640px) {
+  .modal-panel { border-radius: 16px; padding: 22px; }
+}
 
-/* Toast — positioned at TOP center on mobile so it never collides with Netlify bottom bar */
+/* Toast */
 .toast-root {
   position: fixed;
   left: 14px;
   right: 14px;
-  top: 14px;
+  bottom: calc(74px + env(safe-area-inset-bottom, 0px));
   z-index: 70;
   display: flex;
   flex-direction: column;
@@ -617,7 +647,6 @@ tbody tr:hover { background: var(--surface-subtle); }
 }
 @media (min-width: 768px) {
   .toast-root {
-    top: auto;
     left: auto;
     right: 20px;
     bottom: 20px;
@@ -625,13 +654,12 @@ tbody tr:hover { background: var(--surface-subtle); }
   }
 }
 .toast-item {
-  background: var(--surface);
-  color: var(--text);
-  border: 1px solid var(--border-strong);
-  border-radius: 12px;
-  padding: 10px 14px;
+  background: var(--primary);
+  color: var(--primary-fg);
+  border-radius: 10px;
+  padding: 9px 14px;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
   box-shadow: var(--shadow-lg);
   display: inline-flex;
   align-items: center;
@@ -641,18 +669,18 @@ tbody tr:hover { background: var(--surface-subtle); }
 }
 
 /* Text Helpers */
-.h2 { margin: 0; font-size: 15px; font-weight: 800; }
-.h3 { margin: 0; font-size: 14px; font-weight: 700; }
+.h2 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: -0.015em; }
+.h3 { margin: 0; font-size: 14px; font-weight: 600; }
 .muted { color: var(--text-muted); }
 .text-xs { font-size: 12px; }
 .text-sm { font-size: 13px; }
-.font-bold { font-weight: 700; }
+.font-bold { font-weight: 600; }
 .text-right { text-align: right; }
 .text-success { color: var(--success); }
 .text-warning { color: var(--warning); }
 .text-error { color: var(--error); }
-.text-primary { color: var(--primary); }
-.dot { width: 9px; height: 9px; border-radius: 999px; display: inline-block; flex-shrink: 0; }
+.text-primary { color: var(--text); }
+.dot { width: 8px; height: 8px; border-radius: 999px; display: inline-block; flex-shrink: 0; }
 .divider { height: 1px; background: var(--border); margin: 4px 0; }
 
 /* Code block for Apps Script */
@@ -670,21 +698,21 @@ tbody tr:hover { background: var(--surface-subtle); }
   color: var(--text);
 }
 
-/* Onboarding Hero Card */
+/* Onboarding Hero Card — calm, clean, zero loud gradients */
 .welcome-card {
   padding: 18px;
-  border-color: var(--primary);
-  background: linear-gradient(135deg, var(--primary-soft), var(--surface));
+  border-color: var(--border-strong);
+  background: var(--surface);
 }
 
 .step-pill {
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   border-radius: 999px;
   background: var(--primary);
   color: var(--primary-fg);
-  font-size: 12px;
-  font-weight: 800;
+  font-size: 11px;
+  font-weight: 700;
   display: inline-flex;
   align-items: center;
   justify-content: center;
