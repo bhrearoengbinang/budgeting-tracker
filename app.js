@@ -498,7 +498,7 @@ function jsonOut(obj) {
     const resolved = theme === 'dark' ? 'dark' : 'light';
     document.documentElement.setAttribute('data-theme', resolved);
     const metaTheme = document.getElementById('meta-theme-color');
-    if (metaTheme) metaTheme.setAttribute('content', resolved === 'dark' ? '#0d0d0f' : '#f6f6f3');
+    if (metaTheme) metaTheme.setAttribute('content', resolved === 'dark' ? '#151518' : '#ffffff');
     document.getElementById('icon-theme-sun')?.classList.toggle('hidden', resolved === 'light');
     document.getElementById('icon-theme-moon')?.classList.toggle('hidden', resolved === 'dark');
   }

@@ -1,5 +1,6 @@
 /* GajianFlow PWA v3 — Quiet Minimalist Finance Design System (Offline Standalone) */
 :root {
+  color-scheme: light;
   --bg: #f6f6f3;
   --surface: #ffffff;
   --surface-subtle: #f0efea;
@@ -32,6 +33,7 @@
 }
 
 [data-theme="dark"] {
+  color-scheme: dark;
   --bg: #0d0d0f;
   --surface: #151518;
   --surface-subtle: #1d1d22;
