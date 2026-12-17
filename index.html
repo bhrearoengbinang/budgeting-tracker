@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>GajianFlow — Budgeting Siklus 25 & Mutasi myBCA</title>
+  <meta name="description" content="Aplikasi budgeting siklus gajian tanggal 25 weekday Indonesia, kategori buatan sendiri, sinkronisasi Google Sheets HP & PC, dan konverter mutasi myBCA." />
+  <meta name="theme-color" content="#0d9488" id="meta-theme-color" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="GajianFlow" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="app-header">
+      <div class="brand-row">
+        <div class="brand-left">
+          <div class="brand-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="2" y="5" width="20" height="14" rx="3"></rect>
+              <line x1="2" y1="10" x2="22" y2="10"></line>
+              <circle cx="17" cy="15" r="1.5" fill="currentColor"></circle>
+            </svg>
+          </div>
+          <div style="min-width:0;">
+            <div class="brand-title-row">
+              <h1 class="brand-title">GajianFlow</h1>
+              <span id="sync-status-pill" class="badge badge-neutral hidden">Lokal</span>
+              <span id="offline-pill" class="badge badge-warning hidden">Offline</span>
+            </div>
+            <p class="brand-sub truncate">Budgeting Gajian Tgl 25 + Mutasi myBCA</p>
+          </div>
+        </div>
+
+        <div class="header-actions-inline">
+          <button id="btn-sync-header" class="btn btn-secondary btn-sm hidden" title="Sinkronkan data HP & PC sekarang">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+            <span>Sync</span>
+          </button>
+          <button id="btn-install-header" class="btn btn-secondary btn-sm hidden" title="Pasang aplikasi di HP">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+            <span>Install</span>
+          </button>
+          <button id="btn-toggle-theme" class="btn btn-ghost btn-icon" title="Ganti tema terang/gelap" aria-label="Ganti tema">
+            <svg id="icon-theme-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
+            <svg id="icon-theme-moon" class="hidden" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="header-controls">
+        <div class="cycle-switcher">
+          <button id="btn-prev-cycle" class="btn btn-ghost btn-icon" title="Siklus sebelumnya" aria-label="Siklus sebelumnya">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="15 18 9 12 15 6"></polyline></svg>
+          </button>
+          <button id="btn-cycle-label" class="cycle-label-btn tabular" title="Klik untuk melihat jadwal gajian 12 bulan">Memuat...</button>
+          <button id="btn-next-cycle" class="btn btn-ghost btn-icon" title="Siklus berikutnya" aria-label="Siklus berikutnya">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="9 18 15 12 9 6"></polyline></svg>
+          </button>
+        </div>
+
+        <button id="btn-open-tx-modal" class="btn btn-primary">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+          <span>Catat</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Sticky Top Navigation (Zero collision with Netlify bottom bar on smartphones!) -->
+    <div class="top-nav-wrap">
+      <nav class="top-nav" aria-label="Navigasi utama">
+        <button class="tab-btn active" data-tab="overview">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1.5"></rect><rect x="14" y="3" width="7" height="5" rx="1.5"></rect><rect x="14" y="12" width="7" height="9" rx="1.5"></rect><rect x="3" y="16" width="7" height="5" rx="1.5"></rect></svg>
+          <span>Ringkasan</span>
+        </button>
+        <button class="tab-btn" data-tab="budget">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
+          <span>Anggaran</span>
+        </button>
+        <button class="tab-btn" data-tab="transactions">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>
+          <span>Transaksi</span>
+          <span id="nav-uncat-badge" class="badge badge-warning tabular hidden">0</span>
+        </button>
+        <button class="tab-btn" data-tab="mybca">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+          <span>Impor myBCA</span>
+        </button>
+        <button class="tab-btn" data-tab="schedule">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+          <span>Jadwal &amp; Sync</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- PWA Install Banner -->
+    <section id="pwa-install-banner" class="card install-banner hidden">
+      <div class="text-xs">
+        <div class="font-bold">Pasang GajianFlow di Layar Utama Android</div>
+        <div class="muted">Buka layar penuh seperti aplikasi asli &amp; tetap berjalan 100% offline.</div>
+      </div>
+      <div class="row">
+        <button id="btn-dismiss-install" class="btn btn-ghost btn-sm">Nanti</button>
+        <button id="btn-trigger-install" class="btn btn-primary btn-sm">Pasang Aplikasi</button>
+      </div>
+    </section>
+
+    <!-- Active Payday Cycle Strip -->
+    <section id="cycle-banner" class="card cycle-banner"></section>
+
+    <!-- Main View -->
+    <main id="tab-content" class="fade-in"></main>
+  </div>
+
+  <!-- Modal Root -->
+  <div id="modal-root" class="modal-backdrop hidden">
+    <div id="modal-panel" class="modal-panel"></div>
+  </div>
+
+  <!-- Toast Root -->
+  <div id="toast-root" class="toast-root"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
