@@ -721,6 +721,47 @@ tbody tr:hover { background: var(--surface-subtle); }
   flex-shrink: 0;
 }
 
+/* Consistent dd/mm/yyyy Date Field with Native Calendar Picker */
+.date-field-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+.date-field-wrap .input {
+  padding-right: 36px;
+}
+.date-picker-btn {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  cursor: pointer;
+  overflow: hidden;
+}
+.date-picker-btn:hover {
+  background: var(--surface-subtle);
+  color: var(--text);
+}
+.date-picker-native {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
 @keyframes slideUp {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }

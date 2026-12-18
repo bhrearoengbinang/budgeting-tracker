@@ -122,13 +122,68 @@
   function formatDateID(iso, includeDay = false) {
     if (!iso) return '-';
     const { y, m, d } = parseISO(iso);
-    const base = `${d} ${MONTH_SHORT[m - 1]} ${y}`;
+    const base = `${pad2(d)}/${pad2(m)}/${y}`;
     return includeDay ? `${DAY_SHORT[dayOfWeek(iso)]}, ${base}` : base;
   }
   function formatDateShort(iso) {
-    if (!iso) return '-';
-    const { m, d } = parseISO(iso);
-    return `${d} ${MONTH_SHORT[m - 1]}`;
+    return formatDateID(iso, false);
+  }
+  function formatDateTimeID(ts) {
+    if (!ts) return 'Belum pernah';
+    const dt = new Date(ts);
+    return `${pad2(dt.getDate())}/${pad2(dt.getMonth() + 1)}/${dt.getFullYear()} ${pad2(dt.getHours())}:${pad2(dt.getMinutes())}`;
+  }
+  function parseDMYtoISO(val) {
+    const s = String(val || '').trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    const m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+    if (!m) return null;
+    const d = Number(m[1]), mo = Number(m[2]), y = Number(m[3]);
+    if (mo < 1 || mo > 12 || d < 1 || d > 31 || y < 1900 || y > 2100) return null;
+    const check = new Date(y, mo - 1, d, 12, 0, 0);
+    if (check.getFullYear() !== y || check.getMonth() !== mo - 1 || check.getDate() !== d) return null;
+    return toISO(y, mo, d);
+  }
+  function renderDateInput(id, isoValue = '', extraClass = '', required = true) {
+    const dmyVal = isoValue ? formatDateID(isoValue) : '';
+    return `
+      <div class="date-field-wrap">
+        <input id="${id}" type="text" inputmode="numeric" maxlength="10" ${required ? 'required' : ''} class="input tabular ${extraClass}" value="${esc(dmyVal)}" placeholder="dd/mm/yyyy" autocomplete="off" />
+        <span class="date-picker-btn" title="Pilih dari kalender">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+          <input id="${id}__picker" type="date" class="date-picker-native" value="${esc(isoValue || '')}" tabindex="-1" aria-label="Pilih tanggal kalender" />
+        </span>
+      </div>
+    `;
+  }
+  function wireDateInput(id) {
+    const textEl = document.getElementById(id);
+    const pickerEl = document.getElementById(`${id}__picker`);
+    if (!textEl || !pickerEl) return;
+
+    textEl.addEventListener('input', () => {
+      const digits = textEl.value.replace(/[^0-9]/g, '').slice(0, 8);
+      let formatted = digits;
+      if (digits.length > 4) formatted = `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
+      else if (digits.length > 2) formatted = `${digits.slice(0, 2)}/${digits.slice(2)}`;
+      textEl.value = formatted;
+      const iso = parseDMYtoISO(formatted);
+      if (iso) pickerEl.value = iso;
+    });
+
+    pickerEl.addEventListener('change', () => {
+      if (pickerEl.value) textEl.value = formatDateID(pickerEl.value);
+    });
+
+    pickerEl.parentElement?.addEventListener('click', () => {
+      if (typeof pickerEl.showPicker === 'function') {
+        try { pickerEl.showPicker(); } catch (e) {}
+      }
+    });
+  }
+  function readDateInputISO(id) {
+    const textEl = document.getElementById(id);
+    return textEl ? parseDMYtoISO(textEl.value) : null;
   }
   function formatRp(amount, withSign = false) {
     const num = Math.round(Number(amount) || 0);
@@ -1853,7 +1908,7 @@ Atau tempel tabel myBCA Web / CSV KlikBCA / e-Statement PDF..."></textarea>
       return `
         <tr style="${isSel ? 'background:var(--primary-soft); font-weight:700;' : ''}">
           <td class="text-xs font-bold" style="white-space:nowrap;">${MONTH_NAMES[idx]} ${scheduleYear}</td>
-          <td class="text-xs muted tabular" style="white-space:nowrap;">${baseDow}, 25 ${MONTH_SHORT[idx]}</td>
+          <td class="text-xs muted tabular" style="white-space:nowrap;">${baseDow}, ${formatDateID(pd.baseDate)}</td>
           <td class="text-xs tabular" style="white-space:nowrap;">
             <strong class="${pd.shifted ? 'text-warning' : 'text-success'}">${actualDow}, ${formatDateShort(pd.date)}</strong>
             ${pd.isOverride ? `<span class="badge badge-primary">Manual</span>` : ''}
@@ -1870,9 +1925,7 @@ Atau tempel tabel myBCA Web / CSV KlikBCA / e-Statement PDF..."></textarea>
 
     const customHolEntries = Object.entries(state.customHolidays || {}).sort((a, b) => a[0].localeCompare(b[0]));
     const isSyncReady = Boolean(syncConfig.url && syncConfig.pin);
-    const lastSyncLabel = syncConfig.lastSyncedAt
-      ? new Date(syncConfig.lastSyncedAt).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
-      : 'Belum pernah';
+    const lastSyncLabel = formatDateTimeID(syncConfig.lastSyncedAt);
 
     return `
       <div class="stack">
@@ -1967,7 +2020,7 @@ Atau tempel tabel myBCA Web / CSV KlikBCA / e-Statement PDF..."></textarea>
             <h3 class="h3">Tambah Tanggal Merah Khusus</h3>
             <div class="text-xs muted">Libur nasional Indonesia 2025–2027 (SKB 3 Menteri) sudah otomatis aktif.</div>
             <form id="form-add-holiday" class="row-wrap">
-              <input id="hol-date" type="date" required class="input input-sm" style="flex:1; min-width:130px;" />
+              <div style="flex:1; min-width:140px;">${renderDateInput('hol-date', '', 'input-sm', true)}</div>
               <input id="hol-name" type="text" required class="input input-sm" style="flex:1; min-width:140px;" placeholder="Nama libur..." />
               <button type="submit" class="btn btn-primary btn-sm">Tambah</button>
             </form>
@@ -2071,8 +2124,8 @@ Atau tempel tabel myBCA Web / CSV KlikBCA / e-Statement PDF..."></textarea>
 
           <div class="two-col" style="gap:10px;">
             <div class="stack-xs">
-              <label class="text-xs muted font-bold">Tanggal</label>
-              <input id="tx-date" type="date" required class="input tabular" value="${esc(defaultDate)}" />
+              <label class="text-xs muted font-bold">Tanggal (dd/mm/yyyy)</label>
+              ${renderDateInput('tx-date', defaultDate, '', true)}
             </div>
             <div class="stack-xs">
               <label class="text-xs muted font-bold">Nominal (Rp)</label>
@@ -2098,6 +2151,8 @@ Atau tempel tabel myBCA Web / CSV KlikBCA / e-Statement PDF..."></textarea>
       </div>
     `);
 
+    wireDateInput('tx-date');
+
     const catSelect = document.getElementById('tx-category');
     function populateCats(type, selectedId) {
       const list = type === 'income' ? state.incomeCategories : state.expenseCategories;
@@ -2122,13 +2177,17 @@ Atau tempel tabel myBCA Web / CSV KlikBCA / e-Statement PDF..."></textarea>
     document.getElementById('form-tx').addEventListener('submit', (e) => {
       e.preventDefault();
       const type = document.querySelector('input[name="txType"]:checked').value;
-      const date = document.getElementById('tx-date').value;
+      const date = readDateInputISO('tx-date');
       const amount = Number(amtInput.value.replace(/[^0-9]/g, '')) || 0;
       const categoryId = catSelect.value || null;
       const description = document.getElementById('tx-desc').value.trim();
 
-      if (!date || amount <= 0 || !description) {
-        showToast('Lengkapi tanggal, nominal (> 0), dan keterangan.', 'warning');
+      if (!date) {
+        showToast('Format tanggal harus dd/mm/yyyy yang valid (contoh: 17/12/2026).', 'warning');
+        return;
+      }
+      if (amount <= 0 || !description) {
+        showToast('Lengkapi nominal (> 0) dan keterangan.', 'warning');
         return;
       }
 
@@ -2217,8 +2276,8 @@ Atau tempel tabel myBCA Web / CSV KlikBCA / e-Statement PDF..."></textarea>
         <p class="text-xs muted" style="margin:0;">Saat ini: <strong>${formatDateID(pd.date, true)}</strong>.</p>
         <form id="form-override-payday" class="stack-sm">
           <div class="stack-xs">
-            <label class="text-xs muted font-bold">Tanggal Gajian Aktual</label>
-            <input id="override-date" type="date" required class="input tabular" value="${esc(pd.date)}" />
+            <label class="text-xs muted font-bold">Tanggal Gajian Aktual (dd/mm/yyyy)</label>
+            ${renderDateInput('override-date', pd.date, '', true)}
           </div>
           <div class="row-between" style="padding-top:6px;">
             <button type="button" id="btn-reset-override" class="btn btn-ghost btn-sm">Kembalikan Otomatis</button>
@@ -2230,6 +2289,7 @@ Atau tempel tabel myBCA Web / CSV KlikBCA / e-Statement PDF..."></textarea>
         </form>
       </div>
     `);
+    wireDateInput('override-date');
     document.getElementById('modal-close-x').addEventListener('click', closeModal);
     document.getElementById('modal-cancel').addEventListener('click', closeModal);
     document.getElementById('btn-reset-override').addEventListener('click', () => {
@@ -2241,8 +2301,11 @@ Atau tempel tabel myBCA Web / CSV KlikBCA / e-Statement PDF..."></textarea>
     });
     document.getElementById('form-override-payday').addEventListener('submit', (e) => {
       e.preventDefault();
-      const val = document.getElementById('override-date').value;
-      if (!val) return;
+      const val = readDateInputISO('override-date');
+      if (!val) {
+        showToast('Format tanggal harus dd/mm/yyyy yang valid.', 'warning');
+        return;
+      }
       state.paydayOverrides[key] = val;
       saveState();
       closeModal();
@@ -2623,11 +2686,13 @@ Atau tempel tabel myBCA Web / CSV KlikBCA / e-Statement PDF..."></textarea>
         currentTab = 'overview';
         renderAll();
       }));
+      wireDateInput('hol-date');
       document.getElementById('form-add-holiday')?.addEventListener('submit', (e) => {
         e.preventDefault();
-        const dt = document.getElementById('hol-date').value;
+        const dt = readDateInputISO('hol-date');
         const nm = document.getElementById('hol-name').value.trim();
-        if (!dt || !nm) return;
+        if (!dt) { showToast('Format tanggal merah harus dd/mm/yyyy.', 'warning'); return; }
+        if (!nm) return;
         state.customHolidays[dt] = nm;
         saveState();
         showToast(`Tanggal merah ${formatDateID(dt)} ditambahkan.`);
@@ -2673,7 +2738,7 @@ Atau tempel tabel myBCA Web / CSV KlikBCA / e-Statement PDF..."></textarea>
         const header = ['Tanggal', 'Tipe', 'Kategori', 'Keterangan', 'Nominal', 'Sumber'];
         const rows = txs.map(t => {
           const cat = getCategoryById(t.categoryId, t.type);
-          return [t.date, t.type === 'income' ? 'Pemasukan (CR)' : 'Pengeluaran (DB)', cat ? cat.name : 'Belum Dikategorikan', `"${String(t.description || '').replace(/"/g, '""')}"`, t.amount, t.source || 'manual'].join(',');
+          return [formatDateID(t.date), t.type === 'income' ? 'Pemasukan (CR)' : 'Pengeluaran (DB)', cat ? cat.name : 'Belum Dikategorikan', `"${String(t.description || '').replace(/"/g, '""')}"`, t.amount, t.source || 'manual'].join(',');
         });
         const blob = new Blob([[header.join(','), ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
