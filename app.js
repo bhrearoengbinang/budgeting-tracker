@@ -1317,10 +1317,10 @@ function jsonOut(obj) {
             : `<span class="badge badge-success">Sisa ${formatRp(r.remaining)}</span>`;
         return `
           <div class="surface-subtle" style="padding:12px 14px;">
-            <div class="row-between" style="margin-bottom:8px;">
-              <div class="row" style="min-width:0;">
-                <span class="dot" style="background:${r.color};"></span>
-                <span class="font-bold text-sm truncate">${esc(r.name)}</span>
+            <div class="row-between" style="align-items:flex-start; margin-bottom:8px;">
+              <div class="row" style="align-items:flex-start; min-width:0; flex:1;">
+                <span class="dot" style="background:${r.color}; margin-top:6px;"></span>
+                <span class="font-bold text-sm budget-cat-name">${esc(r.name)}</span>
               </div>
               ${statusBadge}
             </div>
@@ -1357,8 +1357,8 @@ function jsonOut(obj) {
         return `
           <div class="stack-xs">
             <div class="row-between text-xs">
-              <span class="font-bold truncate">${esc(r.name)}</span>
-              <span class="muted tabular">${Math.round(r.pct)}%</span>
+              <span class="font-bold budget-cat-name" style="flex:1; min-width:0;">${esc(r.name)}</span>
+              <span class="muted tabular" style="flex-shrink:0;">${Math.round(r.pct)}%</span>
             </div>
             <div class="progress-track progress-track-sm"><div class="progress-fill" style="width:${bW.toFixed(1)}%; background:var(--primary-soft); border:1px solid var(--primary);"></div></div>
             <div class="progress-track progress-track-sm"><div class="progress-fill" style="width:${aW.toFixed(1)}%; background:${aColor};"></div></div>
@@ -1374,7 +1374,7 @@ function jsonOut(obj) {
         <div class="row-between" style="padding:10px 0; border-bottom:1px solid var(--border);">
           <div style="min-width:0; flex:1;">
             <div class="row" style="flex-wrap:wrap;">
-              <span class="font-bold text-sm truncate">${esc(t.description)}</span>
+              <span class="font-bold text-sm budget-cat-name">${esc(t.description)}</span>
               ${t.source === 'myBCA' ? `<span class="badge badge-primary">myBCA</span>` : ''}
             </div>
             <div class="row-wrap text-xs muted" style="margin-top:4px;">
@@ -1479,26 +1479,33 @@ function jsonOut(obj) {
     const rowsHtml = s.categoryRows.map(cat => {
       const sharePct = incomeTarget > 0 ? ((cat.budget / incomeTarget) * 100).toFixed(1) : '0.0';
       return `
-        <div class="surface-subtle row-between" style="padding:12px 14px;">
-          <div class="row" style="min-width:0; flex:1;">
-            <span class="dot" style="background:${cat.color};"></span>
-            <div style="min-width:0;">
-              <div class="font-bold text-sm truncate">${esc(cat.name)}</div>
-              <div class="text-xs muted">${esc(cat.group || 'Umum')} • Terpakai: <strong class="tabular" style="color:var(--text);">${formatRp(cat.actual)}</strong></div>
+        <div class="surface-subtle budget-cat-card">
+          <div class="budget-cat-head">
+            <div class="budget-cat-title-wrap">
+              <span class="dot" style="background:${cat.color};"></span>
+              <div style="min-width:0; flex:1;">
+                <div class="font-bold text-sm budget-cat-name">${esc(cat.name)}</div>
+                <div class="text-xs muted">${esc(cat.group || 'Umum')}</div>
+              </div>
+            </div>
+            <div class="row" style="gap:2px; flex-shrink:0;">
+              <button class="btn btn-ghost btn-icon edit-cat-btn" data-cat-id="${esc(cat.id)}" title="Edit nama/kata kunci kategori">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
+              </button>
+              <button class="btn btn-danger-ghost btn-icon delete-cat-btn" data-cat-id="${esc(cat.id)}" title="Hapus kategori">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path></svg>
+              </button>
             </div>
           </div>
-          <div class="row" style="flex-wrap:wrap;">
-            <span class="text-xs muted tabular" style="min-width:44px; text-align:right;">${sharePct}%</span>
-            <div class="input-prefix-wrap" style="width:150px;">
+          <div class="budget-cat-foot">
+            <div class="row-wrap text-xs muted tabular" style="gap:6px;">
+              <span>Terpakai: <strong style="color:var(--text);">${formatRp(cat.actual)}</strong></span>
+              <span class="badge badge-neutral">${sharePct}%</span>
+            </div>
+            <div class="input-prefix-wrap budget-cat-input-wrap">
               <span class="input-prefix">Rp</span>
               <input type="text" inputmode="numeric" class="input input-with-prefix tabular budget-cat-input" data-cat-id="${esc(cat.id)}" value="${cat.budget ? cat.budget.toLocaleString('id-ID') : ''}" placeholder="0" />
             </div>
-            <button class="btn btn-ghost btn-icon edit-cat-btn" data-cat-id="${esc(cat.id)}" title="Edit nama/kata kunci kategori">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
-            </button>
-            <button class="btn btn-danger-ghost btn-icon delete-cat-btn" data-cat-id="${esc(cat.id)}" title="Hapus kategori">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path></svg>
-            </button>
           </div>
         </div>
       `;

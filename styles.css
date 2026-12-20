@@ -762,6 +762,58 @@ tbody tr:hover { background: var(--surface-subtle); }
   margin: 0;
 }
 
+/* Budget Category Card — 2-row responsive layout (zero mobile overlap/clipping) */
+.budget-cat-card {
+  padding: 13px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.budget-cat-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.budget-cat-title-wrap {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  min-width: 0;
+  flex: 1;
+}
+.budget-cat-title-wrap .dot {
+  margin-top: 6px;
+}
+.budget-cat-name {
+  word-break: break-word;
+  line-height: 1.35;
+}
+.budget-cat-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.budget-cat-input-wrap {
+  width: 155px;
+  max-width: 100%;
+  flex-shrink: 0;
+}
+@media (max-width: 420px) {
+  .budget-cat-foot {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .budget-cat-input-wrap {
+    width: 100%;
+  }
+}
+
 @keyframes slideUp {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
