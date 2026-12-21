@@ -1088,6 +1088,400 @@ function jsonOut(obj) {
   }
 
   // =========================================================================
+  // 6B. OFFLINE INDONESIAN CHATBOT PARSER ("gajian 9,6juta", "beli kopi 50rb")
+  // =========================================================================
+  let chatHistory = []; // { role: 'user'|'bot', text: string, txIds?: string[], summaryHtml?: string }
+  let lastQuickChatReply = null; // shown inline below home Quick Chat bar
+
+  const CHAT_SYNONYM_GROUPS = [
+    {
+      catTokens: ['makan','minum','kopi','jajan','konsumsi','kuliner','harian','pokok','dapur','grocer','belanja bulanan'],
+      textTokens: ['kopi','ngopi','starbucks','kenangan','fore','janji jiwa','makan','minum','nasi','bakmi','mie','ayam','soto','bakso','warteg','padang','gofood','grabfood','shopeefood','jajan','roti','snack','boba','teh','sarapan','lunch','dinner','indomaret','alfamart','alfamidi','superindo','buah','sayur','galon','air']
+    },
+    {
+      catTokens: ['transport','bensin','kendaraan','motor','mobil','ojol','komuter'],
+      textTokens: ['bensin','pertalite','pertamax','pertamina','shell','spbu','gojek','grab','maxim','ojol','parkir','tol','flazz','emoney','e-money','mrt','krl','lrt','transjakarta','kereta','kai','servis','oli','cuci motor','cuci mobil','tambal ban']
+    },
+    {
+      catTokens: ['tagihan','listrik','kos','kost','rumah','sewa','internet','rutin','cicilan','kpr','utang'],
+      textTokens: ['pln','listrik','token','pdam','air','wifi','indihome','biznet','firstmedia','myrepublic','pulsa','kuota','paket data','telkomsel','xl','indosat','kos','kost','kontrakan','sewa','ipl','cicilan','kpr','netflix','spotify','youtube','icloud']
+    },
+    {
+      catTokens: ['tabung','invest','simpan','dana darurat','darurat','emas','saham','reksadana','haji'],
+      textTokens: ['nabung','tabung','tabungan','invest','investasi','bibit','ajaib','stockbit','bareksa','reksadana','deposito','emas','saham','rdn','sbn']
+    },
+    {
+      catTokens: ['hiburan','gaya hidup','lifestyle','belanja','shopping','hobi','nongkrong'],
+      textTokens: ['tokopedia','tokped','shopee','lazada','blibli','tiktok','bioskop','xxi','cgv','nonton','gym','fitness','salon','barber','potong rambut','baju','sepatu','mall','game','steam']
+    },
+    {
+      catTokens: ['kesehatan','sehat','obat','medis','dokter','asuransi','bpjs'],
+      textTokens: ['obat','apotek','kimia farma','k24','dokter','klinik','rumah sakit','rs','halodoc','bpjs','asuransi','vitamin','cek lab']
+    }
+  ];
+
+  function matchUserCategoryForChat(desc, type) {
+    const lower = String(desc || '').toLowerCase();
+    const list = type === 'income' ? state.incomeCategories : state.expenseCategories;
+    if (!list.length) return null;
+
+    // 1. Exact keyword or full category name match
+    for (const cat of list) {
+      if (cat.name && cat.name.length >= 3 && lower.includes(cat.name.toLowerCase())) return cat.id;
+      if (cat.keywords && cat.keywords.length) {
+        for (const kw of cat.keywords) {
+          if (kw && kw.length >= 2 && lower.includes(kw.toLowerCase())) return cat.id;
+        }
+      }
+    }
+
+    // 2. Meaningful token overlap with user's category names (e.g. "kucing" -> "Makanan kucing")
+    const stopWords = new Set(['beli','bayar','buat','untuk','dari','dan','yang','uang','dana','biaya','lain','lainnya','bulanan','harian']);
+    const descWords = lower.split(/[^a-z0-9]+/).filter(w => w.length >= 3 && !stopWords.has(w));
+    let bestCat = null, bestScore = 0;
+    for (const cat of list) {
+      const catWords = (cat.name || '').toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length >= 3 && !stopWords.has(w));
+      let score = 0;
+      for (const dw of descWords) {
+        for (const cw of catWords) {
+          if (dw === cw) score += 3;
+          else if (dw.includes(cw) || cw.includes(dw)) score += 2;
+        }
+      }
+      if (score > bestScore) { bestScore = score; bestCat = cat.id; }
+    }
+    if (bestCat && bestScore >= 2) return bestCat;
+
+    // 3. Synonym fallback mapped strictly to user's existing categories
+    if (type === 'expense') {
+      for (const grp of CHAT_SYNONYM_GROUPS) {
+        const textHit = grp.textTokens.some(tk => new RegExp(`(?:^|[^a-z0-9])${tk.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:$|[^a-z0-9])`, 'i').test(lower));
+        if (!textHit) continue;
+        const catHit = list.find(cat => {
+          const nm = `${cat.name || ''} ${cat.group || ''}`.toLowerCase();
+          return grp.catTokens.some(ct => nm.includes(ct));
+        });
+        if (catHit) return catHit.id;
+      }
+    }
+
+    // 4. Income fallback to first matching income category (e.g., Gaji Pokok)
+    if (type === 'income') {
+      if (/\b(gaji|gajian|payroll|salary)\b/i.test(lower)) {
+        const g = list.find(c => /gaji/i.test(c.name));
+        if (g) return g.id;
+      }
+      const other = list.find(c => /lain/i.test(c.name));
+      return other ? other.id : list[0].id;
+    }
+    return null;
+  }
+
+  function parseIndonesianAmountFromSegment(text) {
+    // Match patterns like: +9,6juta, 9.6 jt, 50rb, 50 ribu, 50k, Rp 250.000, 250000, 1,25jt
+    const re = /([+-])?\s*(?:rp\.?\s*|idr\s*)?(\d+(?:[.,]\d+)*)\s*(juta|jt|ribu|rb|k)\b|([+-])?\s*(?:rp\.?\s*|idr\s*)(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?|\d+)|([+-])?\b(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d{4,})\b/gi;
+    let best = null;
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      let sign = '', val = NaN;
+      if (m[2] && m[3]) {
+        sign = m[1] || '';
+        const unit = m[3].toLowerCase();
+        const rawNum = m[2].replace(',', '.');
+        // Handle e.g. 1.500rb vs 9.6jt
+        const parts = m[2].split(/[.,]/);
+        let base;
+        if (parts.length === 2 && parts[1].length <= 2) {
+          base = parseFloat(parts[0] + '.' + parts[1]);
+        } else {
+          base = parseFloat(m[2].replace(/[.,]/g, ''));
+        }
+        const mult = (unit === 'juta' || unit === 'jt') ? 1000000 : 1000;
+        val = Math.round(base * mult);
+      } else if (m[5]) {
+        sign = m[4] || '';
+        val = parseBCAAmount(m[5]);
+      } else if (m[7]) {
+        sign = m[6] || '';
+        val = parseBCAAmount(m[7]);
+      }
+      if (!isNaN(val) && val > 0) {
+        best = { amount: val, sign, rawMatch: m[0], index: m.index };
+      }
+    }
+    return best;
+  }
+
+  function parseIndonesianChat(rawInput) {
+    const trimmed = String(rawInput || '').trim();
+    if (!trimmed) return { kind: 'empty', items: [] };
+
+    const lowerAll = trimmed.toLowerCase();
+    if (/^(sisa|cek|budget|rekap|saldo|ringkasan|status|cek budget|sisa budget|sisa uang|laporan)\??$/i.test(lowerAll)) {
+      return { kind: 'summary', items: [] };
+    }
+    if (/^(help|bantuan|cara|contoh|\?)$/i.test(lowerAll)) {
+      return { kind: 'help', items: [] };
+    }
+
+    // Split multi-item input cleanly (without splitting decimal commas like "9,6juta")
+    // Soft conjunctions ("dan", "sama", "plus", "&", "terus") only split if every sub-part has its own amount
+    const hardSegments = trimmed
+      .split(/\n+|;|,\s+(?![0-9])/i)
+      .map(s => s.trim())
+      .filter(Boolean);
+
+    const segments = [];
+    for (const hs of hardSegments) {
+      const softParts = hs.split(/\s+(?:dan|sama|plus|terus|trs|&)\s+/i).map(s => s.trim()).filter(Boolean);
+      if (softParts.length > 1 && softParts.every(p => parseIndonesianAmountFromSegment(p))) {
+        segments.push(...softParts);
+      } else {
+        segments.push(hs);
+      }
+    }
+
+    const activeCycle = selectedCycle ? getCycleInfo(selectedCycle.year, selectedCycle.month) : findCycleForDate(todayISO());
+    const items = [];
+    let inheritedDateISO = null;
+
+    for (const seg of segments) {
+      let work = seg;
+      let dateISO = inheritedDateISO || todayISO();
+      let explicitDateFound = false;
+
+      // 1. Extract date tokens first so numbers in dates aren't misread as Rupiah!
+      const dmyMatch = work.match(/\b(\d{1,2})[\/\-](\d{1,2})(?:[\/\-](\d{2,4}))?\b/);
+      if (dmyMatch) {
+        const parsed = parseBCADate(dmyMatch[0], activeCycle.year);
+        if (parsed) {
+          dateISO = parsed;
+          explicitDateFound = true;
+          work = work.replace(dmyMatch[0], ' ');
+        }
+      } else if (/\bkemarin\s+lusa\b/i.test(work)) {
+        dateISO = addDays(todayISO(), -2);
+        explicitDateFound = true;
+        work = work.replace(/\bkemarin\s+lusa\b/gi, ' ');
+      } else if (/\b(kemarin|kmrn|kemaren)\b/i.test(work)) {
+        dateISO = addDays(todayISO(), -1);
+        explicitDateFound = true;
+        work = work.replace(/\b(kemarin|kmrn|kemaren)\b/gi, ' ');
+      } else if (/\bhari\s+ini\b/i.test(work)) {
+        dateISO = todayISO();
+        explicitDateFound = true;
+        work = work.replace(/\bhari\s+ini\b/gi, ' ');
+      } else {
+        const daysAgo = work.match(/\b(\d{1,2})\s*hari\s*(?:yg\s*|yang\s*)?lalu\b/i);
+        if (daysAgo) {
+          dateISO = addDays(todayISO(), -Number(daysAgo[1]));
+          explicitDateFound = true;
+          work = work.replace(daysAgo[0], ' ');
+        } else {
+          const tglMatch = work.match(/\b(?:tgl|tanggal)\s*(\d{1,2})\b/i);
+          if (tglMatch) {
+            const dNum = Number(tglMatch[1]);
+            if (dNum >= 1 && dNum <= 31) {
+              const nowP = parseISO(todayISO());
+              dateISO = toISO(nowP.y, nowP.m, dNum);
+              explicitDateFound = true;
+              work = work.replace(tglMatch[0], ' ');
+            }
+          }
+        }
+      }
+      if (explicitDateFound) inheritedDateISO = dateISO;
+
+      // Remove time tokens like 14:30
+      work = work.replace(/\b\d{1,2}:\d{2}\b/g, ' ');
+
+      // 2. Extract amount
+      const amtInfo = parseIndonesianAmountFromSegment(work);
+      if (!amtInfo) continue;
+
+      // 3. Build clean description
+      let desc = (work.slice(0, amtInfo.index) + ' ' + work.slice(amtInfo.index + amtInfo.rawMatch.length))
+        .replace(/\b(sebesar|senilai|seharga|harga|nominal|rp\.?)\b/gi, ' ')
+        .replace(/^[\s\-:,]+|[\s\-:,]+$/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      // 4. Infer income vs expense
+      let type = 'expense';
+      if (amtInfo.sign === '+') {
+        type = 'income';
+      } else if (amtInfo.sign === '-') {
+        type = 'expense';
+      } else {
+        const hasIncomeCue = /\b(gaji|gajian|salary|payroll|bonus|thr|insentif|komisi|pemasukan|uang masuk|dana masuk|tf masuk|transfer masuk|terima|dapat|dapet|dpt|refund|cashback|reimburse|dividen|bunga|freelance|honor|fee|jual|jualan|untung|profit|pendapatan|dibayar|balikin|hadiah|angpao|masuk)\b/i.test(seg);
+        const hasStrongExpenseCue = /\b(beli|bayar|jajan|makan|minum|ngopi|kopi|ongkir|parkir|bensin|tol|kos|kost|sewa|listrik|pln|belanja|topup|top up|keluar|pengeluaran|nabung|tabung|cicilan|tagihan|checkout)\b/i.test(seg);
+        if (hasIncomeCue && !hasStrongExpenseCue) type = 'income';
+      }
+
+      if (!desc) desc = type === 'income' ? 'Pemasukan' : 'Pengeluaran';
+      desc = desc.charAt(0).toUpperCase() + desc.slice(1);
+
+      const categoryId = matchUserCategoryForChat(desc + ' ' + seg, type);
+      items.push({ date: dateISO, type, amount: amtInfo.amount, description: desc, categoryId });
+    }
+
+    if (items.length === 0) return { kind: 'unrecognized', items: [] };
+    return { kind: 'transactions', items };
+  }
+
+  function processChatMessage(rawText) {
+    const text = String(rawText || '').trim();
+    if (!text) return null;
+
+    chatHistory.push({ role: 'user', text });
+    if (chatHistory.length > 30) chatHistory = chatHistory.slice(-30);
+
+    const parsed = parseIndonesianChat(text);
+    let botMsg = null;
+
+    if (parsed.kind === 'summary') {
+      const cycle = getCycleInfo(selectedCycle.year, selectedCycle.month);
+      const s = computeCycleSummary(cycle);
+      botMsg = {
+        role: 'bot',
+        text: `Ringkasan ${cycle.label} (${formatDateID(cycle.start)} – ${formatDateID(cycle.end)}):`,
+        summaryHtml: `
+          <div class="chat-tx-card text-xs tabular">
+            <div class="row-between"><span class="muted">Total Budget</span><strong>${formatRp(s.totalBudget)}</strong></div>
+            <div class="row-between"><span class="muted">Realisasi Pengeluaran</span><strong>${formatRp(s.totalExpense)} (${s.budgetUsedPct.toFixed(1)}%)</strong></div>
+            <div class="row-between"><span class="muted">Sisa Budget</span><strong class="${s.remainingBudget < 0 ? 'text-error' : 'text-success'}">${formatRp(s.remainingBudget)}</strong></div>
+            <div class="row-between"><span class="muted">Pemasukan Tercatat</span><strong class="text-success">${formatRp(s.totalIncome)}</strong></div>
+            ${s.cycleStatus === 'active' ? `<div class="row-between"><span class="muted">Batas Aman Harian</span><strong>${formatRp(s.dailySafeSpend)}/hari (${s.daysRemaining} hr)</strong></div>` : ''}
+          </div>
+        `
+      };
+    } else if (parsed.kind === 'help') {
+      botMsg = {
+        role: 'bot',
+        text: 'Ketik transaksi seperti chat biasa, langsung otomatis tercatat:',
+        summaryHtml: `
+          <div class="chat-tx-card text-xs muted stack-xs">
+            <div>• <strong>gajian 9,6juta</strong> → Pemasukan Rp 9.600.000</div>
+            <div>• <strong>beli kopi 50rb</strong> → Pengeluaran Rp 50.000</div>
+            <div>• <strong>kemarin makanan kucing 125k</strong> → Tanggal kemarin, cocok kategori otomatis</div>
+            <div>• <strong>kopi 35rb, bensin 50rb</strong> → Catat banyak transaksi sekaligus</div>
+            <div>• <strong>sisa budget</strong> → Cek sisa anggaran siklus ini</div>
+          </div>
+        `
+      };
+    } else if (parsed.kind === 'transactions') {
+      const createdIds = [];
+      let latestDate = null;
+      for (const item of parsed.items) {
+        const id = uid();
+        state.transactions.push({
+          id,
+          date: item.date,
+          type: item.type,
+          amount: item.amount,
+          categoryId: item.categoryId,
+          description: item.description,
+          rawDescription: text,
+          source: 'chat',
+          fingerprint: makeFingerprint(item.date, item.type, item.amount, item.description)
+        });
+        createdIds.push(id);
+        if (!latestDate || item.date > latestDate) latestDate = item.date;
+      }
+      if (latestDate) {
+        const txCycle = findCycleForDate(latestDate);
+        selectedCycle = { year: txCycle.year, month: txCycle.month };
+      }
+      saveState();
+      botMsg = {
+        role: 'bot',
+        text: createdIds.length === 1
+          ? 'Tercatat! Bisa langsung ubah kategori atau batalkan di bawah jika perlu:'
+          : `${createdIds.length} transaksi berhasil dicatat:`,
+        txIds: createdIds
+      };
+    } else {
+      botMsg = {
+        role: 'bot',
+        text: 'Nominalnya belum terbaca. Coba sertakan angka seperti "beli kopi 50rb", "gajian 9,6juta", atau ketik "sisa budget".'
+      };
+    }
+
+    chatHistory.push(botMsg);
+    lastQuickChatReply = { userText: text, botMsg };
+    return botMsg;
+  }
+
+  function renderChatTxCards(txIds) {
+    if (!txIds || !txIds.length) return '';
+    return txIds.map(id => {
+      const tx = state.transactions.find(t => t.id === id);
+      if (!tx) {
+        return `<div class="chat-tx-card text-xs muted"><em>Transaksi ini sudah dibatalkan / dihapus.</em></div>`;
+      }
+      const cats = tx.type === 'income' ? state.incomeCategories : state.expenseCategories;
+      const needsCat = !tx.categoryId;
+      return `
+        <div class="chat-tx-card" data-chat-tx-id="${esc(tx.id)}">
+          <div class="row-between">
+            <div class="row-wrap" style="gap:6px;">
+              <button type="button" class="badge ${tx.type === 'income' ? 'badge-success' : 'badge-error'} chat-flip-type" data-tx-id="${esc(tx.id)}" style="border:none; cursor:pointer;" title="Klik untuk tukar Pengeluaran / Pemasukan">
+                ${tx.type === 'income' ? 'Pemasukan' : 'Pengeluaran'} ⇄
+              </button>
+              <span class="text-xs muted tabular">${formatDateID(tx.date)}</span>
+            </div>
+            <strong class="tabular text-sm ${tx.type === 'income' ? 'text-success' : ''}">
+              ${tx.type === 'income' ? '+' : '-'}${formatRp(tx.amount)}
+            </strong>
+          </div>
+          <div class="font-bold text-sm budget-cat-name">${esc(tx.description)}</div>
+          <div class="row-between" style="gap:6px;">
+            <select class="input input-sm chat-tx-cat" data-tx-id="${esc(tx.id)}" style="flex:1; min-width:140px; ${needsCat ? 'border-color:var(--warning);' : ''}">
+              <option value="">-- Pilih Kategori --</option>
+              ${cats.map(c => `<option value="${esc(c.id)}" ${tx.categoryId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+            </select>
+            <button type="button" class="btn btn-danger-ghost btn-sm chat-undo-tx" data-tx-id="${esc(tx.id)}">Batalkan</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function wireChatCards(container, onUpdate) {
+    if (!container) return;
+    container.querySelectorAll('.chat-tx-cat').forEach(sel => {
+      sel.addEventListener('change', (e) => {
+        const tx = state.transactions.find(t => t.id === sel.dataset.txId);
+        if (!tx) return;
+        tx.categoryId = e.target.value || null;
+        saveState();
+        showToast(tx.categoryId ? 'Kategori disimpan.' : 'Kategori dikosongkan.');
+        onUpdate();
+      });
+    });
+    container.querySelectorAll('.chat-flip-type').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const tx = state.transactions.find(t => t.id === btn.dataset.txId);
+        if (!tx) return;
+        tx.type = tx.type === 'income' ? 'expense' : 'income';
+        tx.categoryId = matchUserCategoryForChat(tx.description, tx.type);
+        saveState();
+        showToast(`Diubah jadi ${tx.type === 'income' ? 'Pemasukan' : 'Pengeluaran'}.`);
+        onUpdate();
+      });
+    });
+    container.querySelectorAll('.chat-undo-tx').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.txId;
+        state.transactions = state.transactions.filter(t => t.id !== id);
+        saveState();
+        showToast('Transaksi dibatalkan.');
+        onUpdate();
+      });
+    });
+  }
+
+  // =========================================================================
   // 7. CYCLE METRICS & HELPERS
   // =========================================================================
   function getCycleBudgetData(cycleKey) {
@@ -2104,121 +2498,214 @@ Atau tempel tabel myBCA Web / CSV KlikBCA / e-Statement PDF..."></textarea>
     });
   }
 
-  function openTransactionModal(txId = null) {
+  function openTransactionModal(txId = null, initialMode = 'chat') {
     const existing = txId ? state.transactions.find(t => t.id === txId) : null;
-    const cycle = getCycleInfo(selectedCycle.year, selectedCycle.month);
-    const today = todayISO();
-    const defaultDate = existing ? existing.date : (today >= cycle.start && today <= cycle.end ? today : cycle.start);
-    const initType = existing ? existing.type : 'expense';
+    let activeMode = existing ? 'manual' : initialMode;
 
-    openModal(`
-      <div class="stack-sm">
-        <div class="row-between">
-          <h3 class="h2">${existing ? 'Edit Transaksi' : 'Catat Transaksi Baru'}</h3>
-          <button type="button" id="modal-close-x" class="btn btn-ghost btn-icon">✕</button>
+    function renderModalBody() {
+      const cycle = getCycleInfo(selectedCycle.year, selectedCycle.month);
+      const today = todayISO();
+      const defaultDate = existing ? existing.date : (today >= cycle.start && today <= cycle.end ? today : cycle.start);
+      const initType = existing ? existing.type : 'expense';
+
+      const modeSwitcher = existing ? '' : `
+        <div class="modal-mode-tabs">
+          <button type="button" class="modal-mode-btn ${activeMode === 'chat' ? 'active' : ''}" data-mode="chat">Chat Cepat</button>
+          <button type="button" class="modal-mode-btn ${activeMode === 'manual' ? 'active' : ''}" data-mode="manual">Form Manual</button>
         </div>
-        <form id="form-tx" class="stack-sm">
-          <div class="type-toggle-grid">
-            <label class="type-option">
-              <input type="radio" name="txType" value="expense" ${initType === 'expense' ? 'checked' : ''} />
-              <div class="type-option-box">Pengeluaran (DB)</div>
-            </label>
-            <label class="type-option">
-              <input type="radio" name="txType" value="income" ${initType === 'income' ? 'checked' : ''} />
-              <div class="type-option-box">Pemasukan (CR)</div>
-            </label>
-          </div>
+      `;
 
-          <div class="two-col" style="gap:10px;">
-            <div class="stack-xs">
-              <label class="text-xs muted font-bold">Tanggal (dd/mm/yyyy)</label>
-              ${renderDateInput('tx-date', defaultDate, '', true)}
+      if (activeMode === 'chat') {
+        const historyHtml = chatHistory.length ? chatHistory.map(m => {
+          if (m.role === 'user') {
+            return `<div class="chat-bubble-row user"><div class="chat-msg-user">${esc(m.text)}</div></div>`;
+          }
+          return `
+            <div class="chat-bubble-row bot">
+              <div class="chat-msg-bot">
+                <div>${esc(m.text)}</div>
+                ${m.summaryHtml || ''}
+                ${renderChatTxCards(m.txIds)}
+              </div>
             </div>
-            <div class="stack-xs">
-              <label class="text-xs muted font-bold">Nominal (Rp)</label>
-              <input id="tx-amount" type="text" inputmode="numeric" required class="input text-right tabular font-bold" value="${existing ? existing.amount.toLocaleString('id-ID') : ''}" placeholder="50.000" />
+          `;
+        }).join('') : `
+          <div class="chat-bubble-row bot">
+            <div class="chat-msg-bot">
+              <div>Halo! Ketik pemasukan atau pengeluaran seperti chat biasa, lalu tekan <strong>Enter</strong>:</div>
+              <div class="text-xs muted">Contoh: <strong>gajian 9,6juta</strong>, <strong>beli kopi 50rb</strong>, <strong>kemarin bensin 100k</strong>, atau <strong>sisa budget</strong>.</div>
             </div>
           </div>
+        `;
 
-          <div class="stack-xs">
-            <label class="text-xs muted font-bold">Kategori Anggaran</label>
-            <select id="tx-category" class="input"></select>
+        openModal(`
+          <div class="stack-sm">
+            <div class="row-between">
+              <h3 class="h2">Catat Transaksi</h3>
+              <button type="button" id="modal-close-x" class="btn btn-ghost btn-icon">✕</button>
+            </div>
+            ${modeSwitcher}
+            <div id="modal-chat-thread" class="chat-thread">${historyHtml}</div>
+            <div class="chat-chips">
+              <button type="button" class="chat-chip" data-sample="gajian 9,6juta">gajian 9,6juta</button>
+              <button type="button" class="chat-chip" data-sample="beli kopi 50rb">beli kopi 50rb</button>
+              <button type="button" class="chat-chip" data-sample="sisa budget">sisa budget</button>
+            </div>
+            <form id="form-modal-chat" class="quick-chat-bar">
+              <input id="modal-chat-input" type="text" class="quick-chat-input" placeholder="Ketik transaksi lalu Enter..." autocomplete="off" />
+              <button type="submit" class="btn btn-primary btn-sm">Kirim</button>
+            </form>
           </div>
+        `);
 
-          <div class="stack-xs">
-            <label class="text-xs muted font-bold">Keterangan / Catatan</label>
-            <input id="tx-desc" type="text" required class="input" value="${esc(existing ? existing.description : '')}" placeholder="Misal: Makan siang, Bayar kos, Gaji..." />
-          </div>
+        const threadEl = document.getElementById('modal-chat-thread');
+        if (threadEl) threadEl.scrollTop = threadEl.scrollHeight;
 
-          <div class="row" style="justify-content:flex-end; padding-top:6px;">
-            <button type="button" id="modal-cancel" class="btn btn-secondary">Batal</button>
-            <button type="submit" class="btn btn-primary">${existing ? 'Simpan Perubahan' : 'Simpan Transaksi'}</button>
-          </div>
-        </form>
-      </div>
-    `);
-
-    wireDateInput('tx-date');
-
-    const catSelect = document.getElementById('tx-category');
-    function populateCats(type, selectedId) {
-      const list = type === 'income' ? state.incomeCategories : state.expenseCategories;
-      catSelect.innerHTML = `<option value="">-- Belum Dikategorikan --</option>` +
-        list.map(c => `<option value="${esc(c.id)}" ${selectedId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
-    }
-    populateCats(initType, existing ? existing.categoryId : (initType === 'expense' ? state.expenseCategories[0]?.id : state.incomeCategories[0]?.id));
-
-    document.querySelectorAll('input[name="txType"]').forEach(r => {
-      r.addEventListener('change', (e) => populateCats(e.target.value, ''));
-    });
-
-    const amtInput = document.getElementById('tx-amount');
-    amtInput.addEventListener('input', () => {
-      const digits = amtInput.value.replace(/[^0-9]/g, '');
-      amtInput.value = digits ? Number(digits).toLocaleString('id-ID') : '';
-    });
-
-    document.getElementById('modal-close-x').addEventListener('click', closeModal);
-    document.getElementById('modal-cancel').addEventListener('click', closeModal);
-
-    document.getElementById('form-tx').addEventListener('submit', (e) => {
-      e.preventDefault();
-      const type = document.querySelector('input[name="txType"]:checked').value;
-      const date = readDateInputISO('tx-date');
-      const amount = Number(amtInput.value.replace(/[^0-9]/g, '')) || 0;
-      const categoryId = catSelect.value || null;
-      const description = document.getElementById('tx-desc').value.trim();
-
-      if (!date) {
-        showToast('Format tanggal harus dd/mm/yyyy yang valid (contoh: 17/12/2026).', 'warning');
-        return;
-      }
-      if (amount <= 0 || !description) {
-        showToast('Lengkapi nominal (> 0) dan keterangan.', 'warning');
-        return;
-      }
-
-      if (existing) {
-        existing.type = type;
-        existing.date = date;
-        existing.amount = amount;
-        existing.categoryId = categoryId;
-        existing.description = description;
-        showToast('Transaksi diperbarui.');
-      } else {
-        state.transactions.push({
-          id: uid(), date, type, amount, categoryId, description,
-          rawDescription: description, source: 'manual',
-          fingerprint: makeFingerprint(date, type, amount, description)
+        wireChatCards(threadEl, () => {
+          renderAll();
+          renderModalBody();
         });
-        const txCycle = findCycleForDate(date);
-        selectedCycle = { year: txCycle.year, month: txCycle.month };
-        showToast('Transaksi berhasil dicatat.');
+
+        document.querySelectorAll('.chat-chip').forEach(chip => {
+          chip.addEventListener('click', () => {
+            const inp = document.getElementById('modal-chat-input');
+            if (inp) { inp.value = chip.dataset.sample; inp.focus(); }
+          });
+        });
+
+        document.getElementById('form-modal-chat').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const inp = document.getElementById('modal-chat-input');
+          const text = inp.value.trim();
+          if (!text) return;
+          processChatMessage(text);
+          renderAll();
+          renderModalBody();
+          document.getElementById('modal-chat-input')?.focus();
+        });
+
+        document.getElementById('modal-chat-input')?.focus();
+      } else {
+        openModal(`
+          <div class="stack-sm">
+            <div class="row-between">
+              <h3 class="h2">${existing ? 'Edit Transaksi' : 'Catat Transaksi'}</h3>
+              <button type="button" id="modal-close-x" class="btn btn-ghost btn-icon">✕</button>
+            </div>
+            ${modeSwitcher}
+            <form id="form-tx" class="stack-sm">
+              <div class="type-toggle-grid">
+                <label class="type-option">
+                  <input type="radio" name="txType" value="expense" ${initType === 'expense' ? 'checked' : ''} />
+                  <div class="type-option-box">Pengeluaran</div>
+                </label>
+                <label class="type-option">
+                  <input type="radio" name="txType" value="income" ${initType === 'income' ? 'checked' : ''} />
+                  <div class="type-option-box">Pemasukan</div>
+                </label>
+              </div>
+
+              <div class="two-col" style="gap:10px;">
+                <div class="stack-xs">
+                  <label class="text-xs muted font-bold">Tanggal (dd/mm/yyyy)</label>
+                  ${renderDateInput('tx-date', defaultDate, '', true)}
+                </div>
+                <div class="stack-xs">
+                  <label class="text-xs muted font-bold">Nominal (Rp)</label>
+                  <input id="tx-amount" type="text" inputmode="numeric" required class="input text-right tabular font-bold" value="${existing ? existing.amount.toLocaleString('id-ID') : ''}" placeholder="50.000" />
+                </div>
+              </div>
+
+              <div class="stack-xs">
+                <label class="text-xs muted font-bold">Kategori Anggaran</label>
+                <select id="tx-category" class="input"></select>
+              </div>
+
+              <div class="stack-xs">
+                <label class="text-xs muted font-bold">Keterangan / Catatan</label>
+                <input id="tx-desc" type="text" required class="input" value="${esc(existing ? existing.description : '')}" placeholder="Misal: Makan siang, Bayar kos, Gaji..." />
+              </div>
+
+              <div class="row" style="justify-content:flex-end; padding-top:6px;">
+                <button type="button" id="modal-cancel" class="btn btn-secondary">Batal</button>
+                <button type="submit" class="btn btn-primary">${existing ? 'Simpan Perubahan' : 'Simpan Transaksi'}</button>
+              </div>
+            </form>
+          </div>
+        `);
+
+        wireDateInput('tx-date');
+
+        const catSelect = document.getElementById('tx-category');
+        function populateCats(type, selectedId) {
+          const list = type === 'income' ? state.incomeCategories : state.expenseCategories;
+          catSelect.innerHTML = `<option value="">-- Belum Dikategorikan --</option>` +
+            list.map(c => `<option value="${esc(c.id)}" ${selectedId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
+        }
+        populateCats(initType, existing ? existing.categoryId : (initType === 'expense' ? state.expenseCategories[0]?.id : state.incomeCategories[0]?.id));
+
+        document.querySelectorAll('input[name="txType"]').forEach(r => {
+          r.addEventListener('change', (e) => populateCats(e.target.value, ''));
+        });
+
+        const amtInput = document.getElementById('tx-amount');
+        amtInput.addEventListener('input', () => {
+          const digits = amtInput.value.replace(/[^0-9]/g, '');
+          amtInput.value = digits ? Number(digits).toLocaleString('id-ID') : '';
+        });
+
+        document.getElementById('modal-cancel').addEventListener('click', closeModal);
+
+        document.getElementById('form-tx').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const type = document.querySelector('input[name="txType"]:checked').value;
+          const date = readDateInputISO('tx-date');
+          const amount = Number(amtInput.value.replace(/[^0-9]/g, '')) || 0;
+          const categoryId = catSelect.value || null;
+          const description = document.getElementById('tx-desc').value.trim();
+
+          if (!date) {
+            showToast('Format tanggal harus dd/mm/yyyy yang valid (contoh: 17/12/2026).', 'warning');
+            return;
+          }
+          if (amount <= 0 || !description) {
+            showToast('Lengkapi nominal (> 0) dan keterangan.', 'warning');
+            return;
+          }
+
+          if (existing) {
+            existing.type = type;
+            existing.date = date;
+            existing.amount = amount;
+            existing.categoryId = categoryId;
+            existing.description = description;
+            showToast('Transaksi diperbarui.');
+          } else {
+            state.transactions.push({
+              id: uid(), date, type, amount, categoryId, description,
+              rawDescription: description, source: 'manual',
+              fingerprint: makeFingerprint(date, type, amount, description)
+            });
+            const txCycle = findCycleForDate(date);
+            selectedCycle = { year: txCycle.year, month: txCycle.month };
+            showToast('Transaksi berhasil dicatat.');
+          }
+          saveState();
+          closeModal();
+          renderAll();
+        });
       }
-      saveState();
-      closeModal();
-      renderAll();
-    });
+
+      document.getElementById('modal-close-x')?.addEventListener('click', closeModal);
+      document.querySelectorAll('.modal-mode-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          activeMode = btn.dataset.mode;
+          renderModalBody();
+        });
+      });
+    }
+
+    renderModalBody();
   }
 
   function openCategoryModal(catId) {
@@ -2769,6 +3256,39 @@ Atau tempel tabel myBCA Web / CSV KlikBCA / e-Statement PDF..."></textarea>
   // =========================================================================
   // 17. MAIN RENDER & BOOT
   // =========================================================================
+  function renderDockChatReply() {
+    const el = document.getElementById('dock-chat-reply');
+    if (!el) return;
+    if (!lastQuickChatReply) {
+      el.classList.add('hidden');
+      el.innerHTML = '';
+      return;
+    }
+    el.classList.remove('hidden');
+    el.innerHTML = `
+      <div class="row-between" style="gap:8px;">
+        <span class="text-xs muted truncate">Chat: <strong>"${esc(lastQuickChatReply.userText)}"</strong></span>
+        <div class="row" style="gap:4px; flex-shrink:0;">
+          <button type="button" id="btn-dock-open-history" class="btn btn-ghost btn-sm" style="padding:2px 7px; font-size:11px;">Riwayat</button>
+          <button type="button" id="btn-close-dock-reply" class="btn btn-ghost btn-icon" style="padding:2px 6px; font-size:12px;" title="Tutup">✕</button>
+        </div>
+      </div>
+      <div class="text-xs">${esc(lastQuickChatReply.botMsg.text)}</div>
+      ${lastQuickChatReply.botMsg.summaryHtml || ''}
+      ${renderChatTxCards(lastQuickChatReply.botMsg.txIds)}
+    `;
+    document.getElementById('btn-close-dock-reply')?.addEventListener('click', () => {
+      lastQuickChatReply = null;
+      renderDockChatReply();
+    });
+    document.getElementById('btn-dock-open-history')?.addEventListener('click', () => {
+      lastQuickChatReply = null;
+      renderDockChatReply();
+      openTransactionModal(null, 'chat');
+    });
+    wireChatCards(el, () => renderAll());
+  }
+
   function renderAll() {
     const cycle = getCycleInfo(selectedCycle.year, selectedCycle.month);
     const summary = computeCycleSummary(cycle);
@@ -2782,6 +3302,7 @@ Atau tempel tabel myBCA Web / CSV KlikBCA / e-Statement PDF..."></textarea>
     else if (currentTab === 'schedule') main.innerHTML = renderScheduleTab();
 
     bindTabEvents(cycle);
+    renderDockChatReply();
   }
 
   document.querySelectorAll('.tab-btn, .mobile-nav-btn').forEach(btn => {
@@ -2790,6 +3311,21 @@ Atau tempel tabel myBCA Web / CSV KlikBCA / e-Statement PDF..."></textarea>
       renderAll();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     });
+  });
+
+  document.getElementById('form-dock-chat')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const inp = document.getElementById('dock-chat-input');
+    const text = (inp?.value || '').trim();
+    if (!text) return;
+    inp.value = '';
+    processChatMessage(text);
+    renderAll();
+  });
+  document.getElementById('btn-open-full-chat')?.addEventListener('click', () => {
+    lastQuickChatReply = null;
+    renderDockChatReply();
+    openTransactionModal(null, 'chat');
   });
 
   document.getElementById('btn-prev-cycle').addEventListener('click', () => { selectedCycle = shiftMonth(selectedCycle.year, selectedCycle.month, -1); renderAll(); });
@@ -2813,5 +3349,5 @@ Atau tempel tabel myBCA Web / CSV KlikBCA / e-Statement PDF..."></textarea>
     smartSyncWithCloud(true);
   }
 
-  window.__gajianFlow = { parseMyBCAMutasi, getPaydayForMonth, getState: () => state };
+  window.__gajianFlow = { parseMyBCAMutasi, parseIndonesianChat, processChatMessage, getPaydayForMonth, getState: () => state };
 })();
