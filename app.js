@@ -521,6 +521,7 @@ function jsonOut(obj) {
 
     if (cloud.data && cloudTime > localTime) {
       state = { ...createEmptyState(), ...cloud.data };
+      cleanupImportedMyBCADescriptions();
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
       syncConfig.lastSyncedAt = Date.now();
       saveSyncConfig();
@@ -538,6 +539,7 @@ function jsonOut(obj) {
 
   // Transient UI state
   let currentTab = 'overview';
+  let overviewChartMode = 'donut';
   let selectedCycle = null;
   let txFilters = { search: '', type: 'all', category: 'all' };
   let importStaging = [];
@@ -757,23 +759,55 @@ function jsonOut(obj) {
 
   function cleanBCADescription(raw) {
     let s = String(raw || '').replace(/\s+/g, ' ').trim();
+    if (!s) return s;
+
+    // Special clean formatting for BCA Flazz Top Up ("TOPUPO85772777344 0145202104704356 ... FLAZZ BCA")
+    if (/\b(?:TOP\s*UP|TOPUPO?\d+)\b.*\bFLAZZ\b/i.test(s) || /\bFLAZZ\s+BCA\b/i.test(s)) {
+      return 'Top Up Flazz BCA';
+    }
+
     // 1. Strip BCA transaction type labels (leading or trailing)
     let cleaned = s
       .replace(/\b(TRSF E-BANKING (?:DB|CR)|BI-FAST (?:DB|CR)|SWITCHING (?:DB|CR)|TRANSAKSI (?:DEBIT|KREDIT)|KARTU DEBIT|DB OTOMATIS|KR OTOMATIS|TRANSFER (?:DEBIT|KREDIT))\b/gi, ' ')
-      // 2. Strip myBCA QRIS header: "TGL: 1221 QR 914 00000.00" (even glued to merchant name!)
-      .replace(/\b(?:TANGGAL|TGL)\s*[:.]?\s*\d{2,4}\s*(?:QR|QRIS)\s*\d*\s*\d{3,}[.,]\d{2}\s*/gi, ' ')
+      // 2. Strip myBCA QRIS headers: "TGL: 1221 QR 914 00000.00", "TGL: QR 008 00000.00", or bare "QR 008 00000.00"
+      .replace(/\b(?:TANGGAL|TGL)\s*[:.]?\s*(?:\d{2,4}\s*)?(?:QR|QRIS)\s*\d*\s*\d{2,}[.,]\d{2}\s*/gi, ' ')
+      .replace(/\b(?:QR|QRIS)\s+\d{2,4}\s+\d{2,}[.,]\d{2}\s*/gi, ' ')
       .replace(/\b(?:TANGGAL|TGL)\s*[:.]?\s*\d{2}\/\d{2}\b/gi, ' ')
-      // 3. Strip myBCA FTFVA / FTSCY prefix: "2112/FTFVA/WS95271 20500/"
+      // 3. Strip myBCA FTFVA / FTSCY / VA prefixes: "2112/FTFVA/WS95271 20500/", "2012/FTFVA/WS9527180777/"
       .replace(/\b\d{4}\/[A-Z0-9]+\/[A-Z0-9]+(?:\s+\d+)?\//gi, ' ')
       .replace(/\b\d{4}\/[A-Z0-9]+\/[A-Z0-9]+\b/gi, ' ')
-      // 4. Strip trailing VA / long numeric reference suffixes like "- - 10023858057"
-      .replace(/(?:\s*-\s*)+\d{6,}\b/g, ' ')
+      // 4. Strip TOPUP/VA reference blobs & long 6+ digit numeric IDs
+      .replace(/\bTOPUPO?\d+\b/gi, 'Top Up')
+      .replace(/(?:\s*-\s*)+\d{5,}\b/g, ' ')
+      .replace(/\b\d{6,}\b/g, ' ')
       .replace(/\b\d{2}\/\d{2}\b/g, ' ')
       .replace(/\b\d{1,3}(?:,\d{3})+\.\d{2}\b/g, ' ')
-      .replace(/^[\s\-/:]+|[\s\-/:]+$/g, '')
+      .replace(/^[\s\-/:.,]+|[\s\-/:]+$/g, '')
       .replace(/\s+/g, ' ')
       .trim();
+
+    // 5. Collapse exact duplicated halves from OCR overlap (e.g., "Hi and Dry Hi and Dry" -> "Hi and Dry")
+    const dupHalf = cleaned.match(/^(.{3,40}?)\s+\1$/i);
+    if (dupHalf) cleaned = dupHalf[1].trim();
+
     return cleaned.length >= 2 ? cleaned : s;
+  }
+
+  function cleanupImportedMyBCADescriptions() {
+    if (!state || !Array.isArray(state.transactions)) return false;
+    let changed = false;
+    const rawMessRegex = /(TOPUPO?\d+|FTFVA|FTSCY|TGL\s*:|QR\s+\d+\s+0+\.00|\b\d{8,}\b)/i;
+    for (const t of state.transactions) {
+      if (t.source === 'myBCA' && rawMessRegex.test(t.description || '')) {
+        const better = cleanBCADescription(t.description);
+        if (better && better !== t.description) {
+          if (!t.rawDescription) t.rawDescription = t.description;
+          t.description = better;
+          changed = true;
+        }
+      }
+    }
+    return changed;
   }
 
   function suggestCategory(desc, type) {
@@ -782,15 +816,14 @@ function jsonOut(obj) {
     for (const cat of list) {
       if (cat.keywords && cat.keywords.length) {
         for (const kw of cat.keywords) {
-          if (lower.includes(kw.toLowerCase())) return cat.id;
+          if (kw && lower.includes(kw.toLowerCase())) return cat.id;
         }
       }
-      // Also match category name directly (helpful for user-created categories!)
       if (cat.name && cat.name.length >= 3 && lower.includes(cat.name.toLowerCase())) {
         return cat.id;
       }
     }
-    return null;
+    return typeof matchUserCategoryForChat === 'function' ? matchUserCategoryForChat(desc, type) : null;
   }
 
   function makeFingerprint(date, type, amount, rawDesc) {
@@ -1120,7 +1153,8 @@ function jsonOut(obj) {
         amount: r.amount,
         description: cleanDesc,
         rawDescription: r.rawDesc,
-        categoryId: null,
+        categoryId: suggestedCategoryId || null,
+        autoCategorized: Boolean(suggestedCategoryId),
         suggestedCategoryId,
         cycleKey: cycle.key,
         cycleLabel: cycle.label,
@@ -1486,7 +1520,7 @@ function jsonOut(obj) {
   const CHAT_SYNONYM_GROUPS = [
     {
       catTokens: ['makan','minum','kopi','jajan','konsumsi','kuliner','harian','pokok','dapur','grocer','belanja bulanan'],
-      textTokens: ['kopi','ngopi','starbucks','kenangan','fore','janji jiwa','makan','minum','nasi','bakmi','mie','ayam','soto','bakso','warteg','padang','gofood','grabfood','shopeefood','jajan','roti','snack','boba','teh','sarapan','lunch','dinner','indomaret','alfamart','alfamidi','superindo','buah','sayur','galon','air']
+      textTokens: ['kopi','ngopi','starbucks','kenangan','fore','janji jiwa','makan','minum','nasi','bakmi','mie','ayam','soto','bakso','warteg','padang','gofood','grabfood','shopeefood','jajan','roti','snack','boba','teh','sarapan','lunch','dinner','indomaret','alfamart','alfamidi','superindo','buah','sayur','galon','air','qrrest','fmi']
     },
     {
       catTokens: ['transport','bensin','kendaraan','motor','mobil','ojol','komuter'],
@@ -1502,7 +1536,7 @@ function jsonOut(obj) {
     },
     {
       catTokens: ['hiburan','gaya hidup','lifestyle','belanja','shopping','hobi','nongkrong'],
-      textTokens: ['tokopedia','tokped','shopee','lazada','blibli','tiktok','bioskop','xxi','cgv','nonton','gym','fitness','salon','barber','potong rambut','baju','sepatu','mall','game','steam']
+      textTokens: ['tokopedia','tokped','shopee','lazada','blibli','tiktok','bioskop','xxi','cgv','cinema','tix','nonton','gym','fitness','salon','barber','potong rambut','baju','sepatu','mall','game','steam']
     },
     {
       catTokens: ['kesehatan','sehat','obat','medis','dokter','asuransi','bpjs'],
@@ -1727,7 +1761,7 @@ function jsonOut(obj) {
     return { kind: 'transactions', items };
   }
 
-  function processChatMessage(rawText) {
+  function processChatMessage(rawText, overrides = null) {
     const text = String(rawText || '').trim();
     if (!text) return null;
 
@@ -1771,20 +1805,28 @@ function jsonOut(obj) {
       const createdIds = [];
       let latestDate = null;
       for (const item of parsed.items) {
+        const finalType = (overrides && overrides.type) ? overrides.type : item.type;
+        let finalCatId = item.categoryId;
+        if (overrides && overrides.categoryId !== undefined) {
+          finalCatId = overrides.categoryId;
+        } else if (finalType !== item.type) {
+          finalCatId = matchUserCategoryForChat(item.description + ' ' + text, finalType);
+        }
+        const finalDate = (overrides && overrides.date) ? overrides.date : item.date;
         const id = uid();
         state.transactions.push({
           id,
-          date: item.date,
-          type: item.type,
+          date: finalDate,
+          type: finalType,
           amount: item.amount,
-          categoryId: item.categoryId,
+          categoryId: finalCatId,
           description: item.description,
           rawDescription: text,
           source: 'chat',
-          fingerprint: makeFingerprint(item.date, item.type, item.amount, item.description)
+          fingerprint: makeFingerprint(finalDate, finalType, item.amount, item.description)
         });
         createdIds.push(id);
-        if (!latestDate || item.date > latestDate) latestDate = item.date;
+        if (!latestDate || finalDate > latestDate) latestDate = finalDate;
       }
       if (latestDate) {
         const txCycle = findCycleForDate(latestDate);
@@ -2268,29 +2310,193 @@ function jsonOut(obj) {
       </div>
     ` : '';
 
-    const activeCatRows = s.categoryRows.filter(r => r.budget > 0 || r.actual > 0);
-    const chartHtml = activeCatRows.length ? (() => {
-      const maxVal = Math.max(...activeCatRows.map(r => Math.max(r.budget, r.actual)), 1);
-      return `<div class="stack-sm">` + activeCatRows.map(r => {
-        const bW = r.budget > 0 ? Math.max(3, (r.budget / maxVal) * 100) : 0;
-        const aW = r.actual > 0 ? Math.max(3, (r.actual / maxVal) * 100) : 0;
-        const isOver = r.actual > r.budget && r.budget > 0;
-        const aFill = isOver ? 'var(--pace-fill-over)' : 'var(--pace-fill-safe)';
+    const prevYM = shiftMonth(cycle.year, cycle.month, -1);
+    const prevSummary = computeCycleSummary(getCycleInfo(prevYM.year, prevYM.month));
+    const prevSpentByCat = {};
+    prevSummary.categoryRows.forEach(r => { prevSpentByCat[r.id] = r.actual; });
+
+    const fmtCompactRp = (val) => {
+      const a = Math.abs(Number(val) || 0);
+      if (a >= 1e6) return `Rp ${(a / 1e6).toLocaleString('id-ID', { maximumFractionDigits: 1 })} jt`;
+      if (a >= 1e3) return `Rp ${Math.round(a / 1e3).toLocaleString('id-ID')} rb`;
+      return `Rp ${Math.round(a).toLocaleString('id-ID')}`;
+    };
+
+    // Build spending slices (sorted largest share first) for Donut + Insights
+    const spendSlices = s.categoryRows
+      .filter(r => r.actual > 0)
+      .map(r => ({
+        id: r.id, name: r.name, actual: r.actual, budget: r.budget, pct: r.pct,
+        color: r.color, iconHtml: renderCategoryIcon(r, 'sm'),
+        prevActual: prevSpentByCat[r.id] || 0
+      }));
+    if (s.uncatExpense > 0) {
+      spendSlices.push({
+        id: '__uncat__', name: 'Belum Dikategorikan', actual: s.uncatExpense, budget: 0, pct: 0,
+        color: '#c9883a', iconHtml: renderTxIcon({ type: 'expense' }, null),
+        prevActual: prevSummary.uncatExpense || 0
+      });
+    }
+    spendSlices.sort((a, b) => b.actual - a.actual);
+
+    // Smart Spending Insight Card (Money Journal-style actionable nudge)
+    const insightItems = [];
+    let hasWarnInsight = false;
+    const overCats = s.categoryRows.filter(r => r.budget > 0 && r.actual > r.budget).sort((a, b) => b.pct - a.pct);
+    const fastCats = s.cycleStatus === 'active' && s.pacePct !== null
+      ? s.categoryRows.filter(r => r.budget > 0 && r.actual <= r.budget && r.pct >= Math.max(55, s.pacePct + 15)).sort((a, b) => b.pct - a.pct)
+      : [];
+
+    if (overCats.length > 0) {
+      hasWarnInsight = true;
+      const topOver = overCats[0];
+      const extra = overCats.length > 1 ? ` (+${overCats.length - 1} pos lain)` : '';
+      insightItems.push({
+        dot: 'var(--error)',
+        html: `<strong>Perlu dikontrol:</strong> <strong>${esc(topOver.name)}</strong> sudah ${Math.round(topOver.pct)}% dari budget (lewat ${formatRp(Math.abs(topOver.remaining))})${extra}.`
+      });
+    } else if (fastCats.length > 0) {
+      hasWarnInsight = true;
+      const topFast = fastCats[0];
+      insightItems.push({
+        dot: 'var(--warning)',
+        html: `<strong>Laju cepat:</strong> <strong>${esc(topFast.name)}</strong> sudah ${Math.round(topFast.pct)}% terpakai (siklus baru ${Math.round(s.pacePct)}%).`
+      });
+    }
+
+    if (spendSlices.length > 0 && s.totalExpense > 0) {
+      const topSlice = spendSlices[0];
+      const share = Math.round((topSlice.actual / s.totalExpense) * 100);
+      insightItems.push({
+        dot: topSlice.color,
+        html: `Pos terbesar: <strong>${esc(topSlice.name)}</strong> menyerap <strong>${share}%</strong> pengeluaran (${formatRp(topSlice.actual)}).`
+      });
+    }
+
+    if (prevSummary.totalExpense > 0 && s.totalExpense > 0) {
+      const deltaPct = Math.round(((s.totalExpense - prevSummary.totalExpense) / prevSummary.totalExpense) * 100);
+      if (Math.abs(deltaPct) >= 5) {
+        const up = deltaPct > 0;
+        insightItems.push({
+          dot: up ? 'var(--error)' : 'var(--success)',
+          html: `Total pengeluaran <strong class="${up ? 'text-error' : 'text-success'}">${up ? `↗ +${deltaPct}%` : `↘ ${deltaPct}%`}</strong> dibanding siklus lalu (${formatRp(prevSummary.totalExpense)}).`
+        });
+      }
+    }
+
+    const insightCardHtml = insightItems.length ? `
+      <div class="insight-card ${hasWarnInsight ? 'insight-card-warn' : ''}">
+        <div class="row-between">
+          <span class="kpi-label" style="margin:0;">Sorotan Pengeluaran</span>
+          <span class="text-xs muted">${esc(cycle.label)}</span>
+        </div>
+        ${insightItems.map(it => `
+          <div class="insight-item">
+            <span class="insight-dot" style="background:${it.dot};"></span>
+            <span>${it.html}</span>
+          </div>
+        `).join('')}
+      </div>
+    ` : '';
+
+    // Mode 1: Pure-SVG Donut Chart + Ranked Porsi Pengeluaran
+    const donutHtml = (spendSlices.length && s.totalExpense > 0) ? (() => {
+      const r = 46;
+      const circ = 2 * Math.PI * r;
+      let offset = 0;
+      const circles = spendSlices.map(sl => {
+        const frac = sl.actual / s.totalExpense;
+        const len = Math.max(0.005, frac) * circ;
+        const gap = spendSlices.length > 1 ? Math.min(2.2, len * 0.25) : 0;
+        const dash = `${Math.max(0.5, len - gap).toFixed(2)} ${(circ - Math.max(0.5, len - gap)).toFixed(2)}`;
+        const seg = `<circle cx="60" cy="60" r="${r}" fill="none" stroke="${sl.color}" stroke-width="14" stroke-dasharray="${dash}" stroke-dashoffset="${(-offset).toFixed(2)}" stroke-linecap="butt"><title>${esc(sl.name)}: ${formatRp(sl.actual)} (${Math.round(frac * 100)}%)</title></circle>`;
+        offset += len;
+        return seg;
+      }).join('');
+
+      const rankRows = spendSlices.map(sl => {
+        const sharePct = Math.round((sl.actual / s.totalExpense) * 100);
+        const barW = Math.max(3, (sl.actual / spendSlices[0].actual) * 100);
+        let trendPill = '';
+        if (sl.prevActual > 0) {
+          const d = Math.round(((sl.actual - sl.prevActual) / sl.prevActual) * 100);
+          if (d >= 10) trendPill = `<span class="badge badge-error" style="font-size:10.5px; padding:1px 6px;">↗ +${d}%</span>`;
+          else if (d <= -10) trendPill = `<span class="badge badge-success" style="font-size:10.5px; padding:1px 6px;">↘ ${d}%</span>`;
+        }
         return `
-          <div class="stack-xs" style="gap:5px;">
-            <div class="row-between text-xs">
-              <span class="font-bold budget-cat-name" style="flex:1; min-width:0;">${esc(r.name)}</span>
-              <span class="tabular font-bold ${isOver ? 'text-error' : 'muted'}" style="flex-shrink:0;">${Math.round(r.pct)}%</span>
+          <div class="spend-rank-row">
+            <div class="spend-rank-head">
+              <div class="row" style="gap:8px; min-width:0; flex:1;">
+                ${sl.iconHtml}
+                <div style="min-width:0; flex:1;">
+                  <div class="row" style="gap:5px; flex-wrap:wrap;">
+                    <span class="font-bold text-xs budget-cat-name">${esc(sl.name)}</span>
+                    <span class="badge badge-neutral" style="font-size:10.5px; padding:1px 6px;">${sharePct}%</span>
+                    ${trendPill}
+                  </div>
+                </div>
+              </div>
+              <span class="tabular font-bold text-xs" style="white-space:nowrap;">${formatRp(sl.actual)}</span>
             </div>
-            <div class="progress-track progress-track-sm" style="background:var(--chart-track); height:7px;">
-              <div class="progress-fill" style="width:${bW.toFixed(1)}%; background:var(--chart-budget-bar);"></div>
-            </div>
-            <div class="progress-track progress-track-sm" style="background:var(--chart-track); height:7px;">
-              <div class="progress-fill" style="width:${aW.toFixed(1)}%; background:${aFill};"></div>
+            <div class="spend-rank-bar">
+              <div class="spend-rank-fill" style="width:${barW.toFixed(1)}%; background:${sl.color};"></div>
             </div>
           </div>
         `;
-      }).join('') + `</div>`;
+      }).join('');
+
+      return `
+        <div class="donut-layout">
+          <div class="donut-wrap">
+            <svg class="donut-svg" viewBox="0 0 120 120" role="img" aria-label="Diagram porsi pengeluaran per kategori">
+              <circle cx="60" cy="60" r="${r}" fill="none" stroke="var(--chart-track)" stroke-width="14"></circle>
+              ${circles}
+            </svg>
+            <div class="donut-center">
+              <span class="donut-center-label">Total Keluar</span>
+              <span class="donut-center-val tabular">${fmtCompactRp(s.totalExpense)}</span>
+            </div>
+          </div>
+          <div class="spend-rank-list">${rankRows}</div>
+        </div>
+      `;
+    })() : `<div class="text-xs muted" style="text-align:center; padding:22px 0;">Diagram porsi muncul otomatis setelah ada pengeluaran di siklus ini.</div>`;
+
+    // Mode 2: Budget vs Realisasi (sorted worst-utilization-first)
+    const activeCatRows = s.categoryRows
+      .filter(r => r.budget > 0 || r.actual > 0)
+      .sort((a, b) => b.pct - a.pct);
+    const budgetCompareHtml = activeCatRows.length ? (() => {
+      const maxVal = Math.max(...activeCatRows.map(r => Math.max(r.budget, r.actual)), 1);
+      return `
+        <div class="row text-xs muted" style="gap:10px; margin-bottom:2px;">
+          <span class="row" style="gap:5px;"><span class="dot" style="background:var(--chart-budget-dot);"></span>Budget</span>
+          <span class="row" style="gap:5px;"><span class="dot" style="background:var(--success);"></span>Terpakai</span>
+          <span class="row" style="gap:5px;"><span class="dot" style="background:var(--error);"></span>Over</span>
+        </div>
+        <div class="stack-sm">
+          ${activeCatRows.map(r => {
+            const bW = r.budget > 0 ? Math.max(3, (r.budget / maxVal) * 100) : 0;
+            const aW = r.actual > 0 ? Math.max(3, (r.actual / maxVal) * 100) : 0;
+            const isOver = r.actual > r.budget && r.budget > 0;
+            const aFill = isOver ? 'var(--pace-fill-over)' : 'var(--pace-fill-safe)';
+            return `
+              <div class="stack-xs" style="gap:5px;">
+                <div class="row-between text-xs">
+                  <span class="font-bold budget-cat-name" style="flex:1; min-width:0;">${esc(r.name)}</span>
+                  <span class="tabular font-bold ${isOver ? 'text-error' : 'muted'}" style="flex-shrink:0;">${Math.round(r.pct)}%</span>
+                </div>
+                <div class="progress-track progress-track-sm" style="background:var(--chart-track); height:7px;">
+                  <div class="progress-fill" style="width:${bW.toFixed(1)}%; background:var(--chart-budget-bar);"></div>
+                </div>
+                <div class="progress-track progress-track-sm" style="background:var(--chart-track); height:7px;">
+                  <div class="progress-fill" style="width:${aW.toFixed(1)}%; background:${aFill};"></div>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
     })() : `<div class="text-xs muted" style="text-align:center; padding:22px 0;">Grafik muncul otomatis setelah kategori &amp; anggaran diisi.</div>`;
 
     const recentHtml = s.txs.slice(0, 6).map(t => {
@@ -2301,10 +2507,7 @@ function jsonOut(obj) {
           <div class="row" style="align-items:center; gap:10px; min-width:0; flex:1;">
             ${renderTxIcon(t, cat)}
             <div style="min-width:0; flex:1;">
-              <div class="row" style="flex-wrap:wrap;">
-                <span class="font-bold text-sm budget-cat-name">${esc(t.description)}</span>
-                ${t.source === 'myBCA' ? `<span class="badge badge-primary">myBCA</span>` : ''}
-              </div>
+              <div class="font-bold text-sm budget-cat-name">${esc(t.description)}</div>
               <div class="row-wrap text-xs muted" style="margin-top:4px;">
                 <span class="tabular">${formatDateID(t.date)}</span>
                 ${catChip}
@@ -2356,6 +2559,8 @@ function jsonOut(obj) {
           </div>
         </div>
 
+        ${insightCardHtml}
+
         <div class="two-col">
           <div class="card card-pad">
             <div class="kpi-label">Realisasi Pengeluaran</div>
@@ -2386,15 +2591,14 @@ function jsonOut(obj) {
 
           <div class="stack">
             <div class="card card-pad stack-sm">
-              <div class="row-between">
-                <h2 class="h2">Grafik Budget vs Realisasi</h2>
-                <div class="row text-xs muted" style="gap:10px;">
-                  <span class="row" style="gap:5px;"><span class="dot" style="background:var(--chart-budget-dot);"></span>Budget</span>
-                  <span class="row" style="gap:5px;"><span class="dot" style="background:var(--success);"></span>Terpakai</span>
-                  <span class="row" style="gap:5px;"><span class="dot" style="background:var(--error);"></span>Over</span>
+              <div class="row-between" style="flex-wrap:wrap; gap:8px;">
+                <h2 class="h2">Analisis Pengeluaran</h2>
+                <div class="chart-mode-tabs" role="tablist" aria-label="Mode grafik pengeluaran">
+                  <button type="button" class="chart-mode-btn ${overviewChartMode === 'donut' ? 'active' : ''}" data-chart-mode="donut">Donut Porsi</button>
+                  <button type="button" class="chart-mode-btn ${overviewChartMode === 'budget' ? 'active' : ''}" data-chart-mode="budget">vs Budget</button>
                 </div>
               </div>
-              ${chartHtml}
+              ${overviewChartMode === 'donut' ? donutHtml : budgetCompareHtml}
             </div>
 
             <div class="card card-pad stack-sm">
@@ -2405,7 +2609,7 @@ function jsonOut(obj) {
               <div>
                 ${recentHtml || `<div class="text-xs muted" style="padding:16px 0; text-align:center;">Belum ada transaksi di siklus ini.</div>`}
               </div>
-              <button id="btn-quick-import-mybca" class="btn btn-secondary" style="width:100%;">Impor Mutasi myBCA</button>
+              <button id="btn-quick-import-mybca" class="btn btn-secondary" style="width:100%;">Impor Screenshot myBCA</button>
             </div>
           </div>
         </div>
@@ -2606,15 +2810,11 @@ function jsonOut(obj) {
       return `
         <tr>
           <td class="text-xs muted tabular" style="white-space:nowrap;">${formatDateID(t.date)}</td>
-          <td style="min-width:210px;">
-            <div class="row" style="align-items:center; gap:9px;">
+          <td style="min-width:190px;">
+            <div class="row" style="align-items:center; gap:10px;">
               ${renderTxIcon(t, cat)}
-              <div style="min-width:0; flex:1;">
-                <div class="row" style="flex-wrap:wrap;">
-                  <span class="font-bold text-sm">${esc(t.description)}</span>
-                  ${t.source === 'myBCA' ? `<span class="badge badge-primary">myBCA</span>` : ''}
-                </div>
-                ${t.rawDescription && t.rawDescription !== t.description ? `<div class="text-xs muted truncate" style="max-width:240px;" title="${esc(t.rawDescription)}">${esc(t.rawDescription)}</div>` : ''}
+              <div style="min-width:0; flex:1;" title="${esc(t.rawDescription || t.description)}">
+                <div class="font-bold text-sm budget-cat-name">${esc(t.description)}</div>
               </div>
             </div>
           </td>
@@ -2623,8 +2823,8 @@ function jsonOut(obj) {
               ${t.type === 'income' ? 'Pemasukan' : 'Pengeluaran'}
             </span>
           </td>
-          <td style="min-width:175px;">
-            <select class="input input-sm inline-tx-cat" style="${needsCat ? 'border-color:var(--warning); font-weight:700;' : ''}" data-tx-id="${esc(t.id)}">
+          <td style="min-width:195px;">
+            <select class="input input-sm inline-tx-cat" style="${needsCat ? 'border-color:var(--warning); font-weight:600;' : ''}" data-tx-id="${esc(t.id)}">
               <option value="">-- Pilih Kategori --</option>
               ${cats.map(c => `<option value="${esc(c.id)}" ${t.categoryId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
             </select>
@@ -2651,8 +2851,8 @@ function jsonOut(obj) {
             <input id="tx-search" type="search" class="input input-sm" style="flex:1; min-width:170px;" placeholder="Cari keterangan atau nominal..." value="${esc(txFilters.search)}" />
             <select id="tx-filter-type" class="input input-sm" style="width:auto;">
               <option value="all" ${txFilters.type === 'all' ? 'selected' : ''}>Semua Tipe</option>
-              <option value="expense" ${txFilters.type === 'expense' ? 'selected' : ''}>Pengeluaran (DB)</option>
-              <option value="income" ${txFilters.type === 'income' ? 'selected' : ''}>Pemasukan (CR)</option>
+              <option value="expense" ${txFilters.type === 'expense' ? 'selected' : ''}>Pengeluaran</option>
+              <option value="income" ${txFilters.type === 'income' ? 'selected' : ''}>Pemasukan</option>
             </select>
             <select id="tx-filter-cat" class="input input-sm" style="width:auto;">${catFilterOptions}</select>
           </div>
@@ -2701,88 +2901,67 @@ function jsonOut(obj) {
         <div class="row-between">
           <div>
             <div class="row-wrap">
-              <h3 class="h2">Hasil Konversi (${importStaging.length} transaksi)</h3>
+              <h3 class="h2">Hasil Scan (${importStaging.length} transaksi)</h3>
               ${importMeta ? `<span class="badge badge-primary">${esc(importMeta.format)}</span>` : ''}
               ${dupCount > 0 ? `<span class="badge badge-warning">${dupCount} duplikat dilewati</span>` : ''}
             </div>
-            <div class="text-xs muted" style="margin-top:3px;">Sudah dipisahkan otomatis menjadi <strong>Pengeluaran (DB)</strong> &amp; <strong>Pemasukan (CR)</strong>. Tinggal pilih kategori Anda.</div>
+            <div class="text-xs muted" style="margin-top:3px;">Kategori yang cocok sudah <strong>otomatis dipilih</strong>. Tinggal cek sekilas atau ubah jika perlu, lalu simpan.</div>
           </div>
           <div class="row-wrap">
-            ${suggCount > 0 ? `<button id="btn-apply-all-suggestions" class="btn btn-secondary btn-sm">Terapkan Saran (${suggCount})</button>` : ''}
             <button id="btn-clear-staging" class="btn btn-ghost btn-sm">Bersihkan</button>
-            <button id="btn-commit-import" class="btn btn-primary btn-sm">Masukkan ${selectedRows.length} ke Realisasi</button>
+            <button id="btn-commit-import" class="btn btn-primary btn-sm">Masukkan <span id="imp-commit-count">${selectedRows.length}</span> ke Realisasi</button>
           </div>
         </div>
 
         <div class="three-col">
           <div class="surface-subtle row-between" style="padding:10px 12px;">
-            <span class="text-xs muted">Dipilih</span>
-            <strong class="tabular">${selectedRows.length} / ${importStaging.length}</strong>
+            <label class="row text-xs muted" style="cursor:pointer; gap:7px;">
+              <input id="imp-check-all" type="checkbox" ${selectedRows.length === importStaging.length ? 'checked' : ''} />
+              <span>Dipilih</span>
+            </label>
+            <strong id="imp-sel-count" class="tabular">${selectedRows.length} / ${importStaging.length}</strong>
           </div>
           <div class="surface-subtle row-between" style="padding:10px 12px;">
             <span class="text-xs muted">Total Pengeluaran</span>
-            <strong class="tabular text-error">-${formatRp(totalDB)}</strong>
+            <strong id="imp-total-db" class="tabular text-error">-${formatRp(totalDB)}</strong>
           </div>
           <div class="surface-subtle row-between" style="padding:10px 12px;">
             <span class="text-xs muted">Total Pemasukan</span>
-            <strong class="tabular text-success">+${formatRp(totalCR)}</strong>
+            <strong id="imp-total-cr" class="tabular text-success">+${formatRp(totalCR)}</strong>
           </div>
         </div>
 
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th style="width:32px;"><input id="imp-check-all" type="checkbox" ${selectedRows.length === importStaging.length ? 'checked' : ''} /></th>
-                <th>Tanggal &amp; Siklus</th>
-                <th>Keterangan Mutasi</th>
-                <th>Tipe</th>
-                <th>Nominal</th>
-                <th>Masuk Kategori Mana?</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${importStaging.map(r => {
-                const cats = r.type === 'income' ? state.incomeCategories : state.expenseCategories;
-                const suggCat = r.suggestedCategoryId ? getCategoryById(r.suggestedCategoryId, r.type) : null;
-                return `
-                  <tr style="${!r.selected ? 'opacity:0.48;' : ''}">
-                    <td style="vertical-align:top;"><input type="checkbox" class="imp-row-check" data-temp-id="${esc(r.tempId)}" ${r.selected ? 'checked' : ''} /></td>
-                    <td style="vertical-align:top; white-space:nowrap;">
-                      <div class="text-xs font-bold tabular">${formatDateID(r.date)}</div>
-                      <div class="text-xs muted">${esc(r.cycleLabel)}</div>
-                      ${r.isDuplicate ? `<span class="badge badge-warning" style="margin-top:4px;">Duplikat</span>` : ''}
-                    </td>
-                    <td style="vertical-align:top; min-width:190px;">
-                      <input type="text" class="input input-sm imp-desc-input" data-temp-id="${esc(r.tempId)}" value="${esc(r.description)}" />
-                      <div class="text-xs muted truncate" style="max-width:240px; margin-top:4px;" title="${esc(r.rawDescription)}">${esc(r.rawDescription)}</div>
-                    </td>
-                    <td style="vertical-align:top; white-space:nowrap;">
-                      <button class="badge ${r.type === 'income' ? 'badge-success' : 'badge-error'} imp-toggle-type" style="border:none; cursor:pointer; padding:5px 9px;" data-temp-id="${esc(r.tempId)}" title="Klik untuk tukar Pengeluaran / Pemasukan">
-                        ${r.type === 'income' ? 'Pemasukan' : 'Pengeluaran'} ⇄
-                      </button>
-                    </td>
-                    <td class="tabular font-bold ${r.type === 'income' ? 'text-success' : ''}" style="vertical-align:top; white-space:nowrap;">
-                      ${r.type === 'income' ? '+' : '-'}${formatRp(r.amount)}
-                    </td>
-                    <td style="vertical-align:top; min-width:190px;">
-                      <div class="stack-xs">
-                        <select class="input input-sm imp-cat-select" data-temp-id="${esc(r.tempId)}">
-                          <option value="">-- Belum Dikategorikan --</option>
-                          ${cats.map(c => `<option value="${esc(c.id)}" ${r.categoryId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
-                        </select>
-                        ${!r.categoryId && suggCat ? `
-                          <button class="badge badge-primary imp-use-sugg" style="border:none; cursor:pointer; width:fit-content;" data-temp-id="${esc(r.tempId)}" data-cat-id="${esc(suggCat.id)}">
-                            Saran: ${esc(suggCat.name)} ✓
-                          </button>
-                        ` : ''}
-                      </div>
-                    </td>
-                  </tr>
-                `;
-              }).join('')}
-            </tbody>
-          </table>
+        <div class="imp-card-list">
+          ${importStaging.map(r => {
+            const cats = r.type === 'income' ? state.incomeCategories : state.expenseCategories;
+            const cat = getCategoryById(r.categoryId, r.type);
+            const needsCat = !r.categoryId;
+            return `
+              <div class="surface-subtle imp-card ${!r.selected ? 'imp-card-muted' : ''}" data-card-id="${esc(r.tempId)}">
+                <div class="imp-card-top">
+                  <input type="checkbox" class="imp-row-check" data-temp-id="${esc(r.tempId)}" ${r.selected ? 'checked' : ''} aria-label="Pilih transaksi" />
+                  <span class="imp-card-icon" data-icon-for="${esc(r.tempId)}">${renderTxIcon(r, cat)}</span>
+                  <input type="text" class="input input-sm imp-desc-input" style="flex:1; min-width:0;" data-temp-id="${esc(r.tempId)}" value="${esc(r.description)}" title="${esc(r.rawDescription)}" />
+                  <strong class="tabular text-sm ${r.type === 'income' ? 'text-success' : ''}" style="white-space:nowrap;">
+                    ${r.type === 'income' ? '+' : '-'}${formatRp(r.amount)}
+                  </strong>
+                </div>
+                <div class="imp-card-bottom">
+                  <div class="row" style="gap:6px; flex-shrink:0;">
+                    <span class="text-xs muted tabular">${formatDateID(r.date)}</span>
+                    ${r.isDuplicate ? `<span class="badge badge-warning">Duplikat</span>` : ''}
+                    <button type="button" class="badge ${r.type === 'income' ? 'badge-success' : 'badge-error'} imp-toggle-type" style="border:none; cursor:pointer; padding:4px 8px;" data-temp-id="${esc(r.tempId)}" title="Klik untuk tukar Pengeluaran / Pemasukan">
+                      ${r.type === 'income' ? 'Masuk' : 'Keluar'} ⇄
+                    </button>
+                  </div>
+                  <select class="input input-sm imp-cat-select" style="flex:1; min-width:140px; ${needsCat ? 'border-color:var(--warning);' : ''}" data-temp-id="${esc(r.tempId)}">
+                    <option value="">-- Pilih Kategori --</option>
+                    ${cats.map(c => `<option value="${esc(c.id)}" ${r.categoryId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+                  </select>
+                </div>
+              </div>
+            `;
+          }).join('')}
         </div>
       </div>
     ` : '';
@@ -2801,7 +2980,7 @@ function jsonOut(obj) {
 
     return `
       <div class="stack">
-        <!-- PRIMARY: Direct JPG / PNG Screenshot Scanner for myBCA Mobile -->
+        <!-- Direct JPG / PNG Screenshot Scanner for myBCA Mobile -->
         <div class="card card-pad stack-sm">
           <div class="row-between">
             <div>
@@ -2816,14 +2995,14 @@ function jsonOut(obj) {
             </div>
           </div>
 
-          <label id="mybca-img-dropzone" for="mybca-img-input" class="dropzone" style="padding:22px 16px; border-color:var(--border-strong); background:var(--hero-bg); ${ocrBusy ? 'opacity:0.6; pointer-events:none;' : ''}">
+          <label id="mybca-img-dropzone" for="mybca-img-input" class="dropzone" style="padding:24px 16px; border-color:var(--border-strong); background:var(--hero-bg); ${ocrBusy ? 'opacity:0.6; pointer-events:none;' : ''}">
             <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="color:var(--success);">
               <rect x="3" y="3" width="18" height="18" rx="3"></rect>
               <circle cx="8.5" cy="8.5" r="1.5"></circle>
               <polyline points="21 15 16 10 5 21"></polyline>
             </svg>
             <div class="font-bold text-sm">Pilih Screenshot Mutasi myBCA (.JPG / .PNG)</div>
-            <div class="text-xs muted" style="max-width:460px;">100% diproses lokal di HP/PC Anda (gambar tidak pernah dikirim ke server). Otomatis baca <strong>PEND</strong>, tanggal <strong>dd/mm/yyyy</strong>, nominal <strong>IDR</strong>, dan warna merah/hijau untuk pisahkan Pengeluaran &amp; Pemasukan.</div>
+            <div class="text-xs muted" style="max-width:460px;">100% diproses lokal di HP/PC Anda (gambar tidak pernah dikirim ke server). Otomatis baca <strong>PEND</strong>, tanggal <strong>dd/mm/yyyy</strong>, nama transaksi bersih, nominal <strong>IDR</strong>, dan warna merah/hijau untuk pisahkan Pengeluaran &amp; Pemasukan.</div>
             <span class="btn btn-primary btn-sm" style="margin-top:4px;">Pilih Gambar dari Galeri</span>
             <input id="mybca-img-input" type="file" accept="image/*" multiple class="hidden" />
           </label>
@@ -2832,40 +3011,6 @@ function jsonOut(obj) {
         </div>
 
         ${stagingHtml}
-
-        <!-- SECONDARY: Manual Text Paste / KlikBCA CSV -->
-        <div class="card card-pad stack-sm">
-          <div class="row-between">
-            <div>
-              <h3 class="h3">Alternatif: Tempel Teks / Upload CSV KlikBCA</h3>
-              <div class="text-xs muted">Untuk pengguna <strong>myBCA Web</strong>, <strong>CSV KlikBCA</strong>, atau teks <strong>e-Statement PDF</strong>.</div>
-            </div>
-            <button id="btn-load-sample-mybca" class="btn btn-secondary btn-sm">Coba Contoh</button>
-          </div>
-
-          <div class="import-grid">
-            <div class="stack-sm">
-              <label id="mybca-dropzone" for="mybca-file-input" class="dropzone">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="color:var(--primary);">
-                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                  <polyline points="17 8 12 3 7 8"></polyline>
-                  <line x1="12" y1="3" x2="12" y2="15"></line>
-                </svg>
-                <div class="font-bold text-xs">Unggah File CSV KlikBCA / TXT (Opsional)</div>
-                <div class="text-xs muted">Tap untuk pilih file .csv atau .txt</div>
-                <input id="mybca-file-input" type="file" accept=".csv,.txt,.tsv,text/csv,text/plain" class="hidden" />
-              </label>
-            </div>
-
-            <div class="stack-xs">
-              <label for="mybca-paste-area" class="text-xs font-bold">Tempel (Paste) Teks Mutasi myBCA di Sini</label>
-              <textarea id="mybca-paste-area" rows="6" class="input input-mono" placeholder="Tempel teks hasil salin myBCA Web / KlikBCA CSV / e-Statement PDF..."></textarea>
-              <div class="row" style="justify-content:flex-end;">
-                <button id="btn-parse-mybca" class="btn btn-secondary">Konversi Teks Sekarang</button>
-              </div>
-            </div>
-          </div>
-        </div>
       </div>
     `;
   }
@@ -3433,6 +3578,14 @@ function jsonOut(obj) {
       document.getElementById('btn-edit-budget-link')?.addEventListener('click', () => { currentTab = 'budget'; renderAll(); });
       document.getElementById('btn-see-all-tx')?.addEventListener('click', () => { txFilters = { search: '', type: 'all', category: 'all' }; currentTab = 'transactions'; renderAll(); });
       document.getElementById('btn-quick-import-mybca')?.addEventListener('click', () => { currentTab = 'mybca'; renderAll(); });
+      document.querySelectorAll('.chart-mode-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const mode = btn.dataset.chartMode === 'budget' ? 'budget' : 'donut';
+          if (mode === overviewChartMode) return;
+          overviewChartMode = mode;
+          renderAll();
+        });
+      });
     }
 
     if (currentTab === 'budget') {
@@ -3645,79 +3798,65 @@ function jsonOut(obj) {
         });
       }
 
-      function runParse(text) {
-        const yr = Number(yearSel?.value) || cycle.year;
-        const res = parseMyBCAMutasi(text, yr);
-        if (!res.rows.length) { showToast('Tidak ada baris mutasi yang terbaca. Periksa formatnya.', 'error'); return; }
-        importStaging = res.rows;
-        importMeta = { format: res.format, periodHint: res.periodHint, yearUsed: res.yearUsed };
-        showToast(`${res.rows.length} mutasi berhasil dikonversi (${res.format}).`);
-        renderAll();
+      function refreshStagingTotalsInPlace() {
+        const sel = importStaging.filter(r => r.selected);
+        const db = sel.filter(r => r.type === 'expense').reduce((a, b) => a + b.amount, 0);
+        const cr = sel.filter(r => r.type === 'income').reduce((a, b) => a + b.amount, 0);
+        const selEl = document.getElementById('imp-sel-count');
+        const dbEl = document.getElementById('imp-total-db');
+        const crEl = document.getElementById('imp-total-cr');
+        const btnCnt = document.getElementById('imp-commit-count');
+        const chkAll = document.getElementById('imp-check-all');
+        if (selEl) selEl.textContent = `${sel.length} / ${importStaging.length}`;
+        if (dbEl) dbEl.textContent = `-${formatRp(db)}`;
+        if (crEl) crEl.textContent = `+${formatRp(cr)}`;
+        if (btnCnt) btnCnt.textContent = String(sel.length);
+        if (chkAll) chkAll.checked = sel.length === importStaging.length;
       }
 
-      document.getElementById('btn-parse-mybca')?.addEventListener('click', () => {
-        const text = pasteArea?.value || '';
-        if (!text.trim()) { showToast('Tempel teks mutasi atau pilih file CSV terlebih dahulu.', 'warning'); return; }
-        runParse(text);
+      document.getElementById('imp-check-all')?.addEventListener('change', (e) => {
+        const checked = e.target.checked;
+        importStaging.forEach(r => { r.selected = checked; });
+        document.querySelectorAll('.imp-row-check').forEach(chk => { chk.checked = checked; });
+        document.querySelectorAll('.imp-card').forEach(card => card.classList.toggle('imp-card-muted', !checked));
+        refreshStagingTotalsInPlace();
       });
-      document.getElementById('btn-load-sample-mybca')?.addEventListener('click', () => {
-        const sample = generateSampleMyBCAMobileText();
-        if (pasteArea) pasteArea.value = sample;
-        runParse(sample);
-      });
 
-      function handleFile(file) {
-        if (!file) return;
-        const reader = new FileReader();
-        reader.onload = (ev) => {
-          const text = String(ev.target.result || '');
-          if (pasteArea) pasteArea.value = text;
-          runParse(text);
-        };
-        reader.readAsText(file);
-      }
-
-      fileInput?.addEventListener('change', (e) => handleFile(e.target.files?.[0]));
-      if (dropzone) {
-        dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('dragover'); });
-        dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
-        dropzone.addEventListener('drop', (e) => { e.preventDefault(); dropzone.classList.remove('dragover'); handleFile(e.dataTransfer?.files?.[0]); });
-      }
-
-      document.getElementById('imp-check-all')?.addEventListener('change', (e) => { importStaging.forEach(r => { r.selected = e.target.checked; }); renderAll(); });
       document.querySelectorAll('.imp-row-check').forEach(chk => chk.addEventListener('change', (e) => {
         const row = importStaging.find(r => r.tempId === chk.dataset.tempId);
         if (row) row.selected = e.target.checked;
-        renderAll();
+        const card = document.querySelector(`.imp-card[data-card-id="${chk.dataset.tempId}"]`);
+        if (card) card.classList.toggle('imp-card-muted', !e.target.checked);
+        refreshStagingTotalsInPlace();
       }));
+
       document.querySelectorAll('.imp-desc-input').forEach(inp => inp.addEventListener('change', (e) => {
         const row = importStaging.find(r => r.tempId === inp.dataset.tempId);
         if (row) row.description = e.target.value.trim() || row.rawDescription;
       }));
+
       document.querySelectorAll('.imp-toggle-type').forEach(btn => btn.addEventListener('click', () => {
         const row = importStaging.find(r => r.tempId === btn.dataset.tempId);
         if (!row) return;
         row.type = row.type === 'expense' ? 'income' : 'expense';
-        row.categoryId = null;
         row.suggestedCategoryId = suggestCategory(row.rawDescription + ' ' + row.description, row.type);
+        row.categoryId = row.suggestedCategoryId || null;
         renderAll();
       }));
+
       document.querySelectorAll('.imp-cat-select').forEach(sel => sel.addEventListener('change', (e) => {
         const row = importStaging.find(r => r.tempId === sel.dataset.tempId);
-        if (row) row.categoryId = e.target.value || null;
-        renderAll();
+        if (!row) return;
+        row.categoryId = e.target.value || null;
+        row.autoCategorized = false;
+        sel.style.borderColor = row.categoryId ? '' : 'var(--warning)';
+        const iconHolder = document.querySelector(`[data-icon-for="${sel.dataset.tempId}"]`);
+        if (iconHolder) {
+          const cat = getCategoryById(row.categoryId, row.type);
+          iconHolder.innerHTML = renderTxIcon(row, cat);
+        }
       }));
-      document.querySelectorAll('.imp-use-sugg').forEach(btn => btn.addEventListener('click', () => {
-        const row = importStaging.find(r => r.tempId === btn.dataset.tempId);
-        if (row) row.categoryId = btn.dataset.catId;
-        renderAll();
-      }));
-      document.getElementById('btn-apply-all-suggestions')?.addEventListener('click', () => {
-        let count = 0;
-        importStaging.forEach(r => { if (!r.categoryId && r.suggestedCategoryId) { r.categoryId = r.suggestedCategoryId; count++; } });
-        showToast(`${count} kategori disarankan diterapkan.`);
-        renderAll();
-      });
+
       document.getElementById('btn-clear-staging')?.addEventListener('click', () => { importStaging = []; importMeta = null; renderAll(); });
       document.getElementById('btn-commit-import')?.addEventListener('click', () => {
         const toImport = importStaging.filter(r => r.selected);
@@ -3952,17 +4091,201 @@ function jsonOut(obj) {
     });
   });
 
+  let chatDraftOverrides = { type: null, categoryId: undefined, date: null };
+  let chatPickerOpen = false;
+  const CHAT_CHEV_SVG = '<svg class="chat-pv-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>';
+  const CHAT_HELP_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>';
+  const CHAT_CAL_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>';
+
+  function resetChatDraftOverrides() {
+    chatDraftOverrides = { type: null, categoryId: undefined, date: null };
+    chatPickerOpen = false;
+  }
+
+  function formatChatDateLabel(iso) {
+    const today = todayISO();
+    if (iso === today) return 'Hari ini';
+    if (iso === addDays(today, -1)) return 'Kemarin';
+    return formatDateID(iso);
+  }
+
+  function renderDockChatSuggestions(show) {
+    const box = document.getElementById('dock-chat-suggestions');
+    const inp = document.getElementById('dock-chat-input');
+    if (!box || !inp) return;
+    const trimmed = (inp.value || '').trim();
+    if (!show || !trimmed) {
+      box.classList.add('hidden');
+      box.innerHTML = '';
+      if (!trimmed) resetChatDraftOverrides();
+      return;
+    }
+
+    const parsed = parseIndonesianChat(trimmed);
+
+    // 1. Summary / Help quick command hint
+    if (parsed.kind === 'summary' || parsed.kind === 'help') {
+      box.classList.remove('hidden');
+      box.innerHTML = `<div class="chat-pv-hint">${CHAT_HELP_SVG}<span>Tekan <strong>Kirim</strong> untuk ${parsed.kind === 'summary' ? 'cek ringkasan sisa budget' : 'lihat panduan chat'}</span></div>`;
+      return;
+    }
+
+    // 2. Typing words without a readable amount yet (Money Journal style hint + optional bare-number unit pills)
+    if (parsed.kind !== 'transactions' || !parsed.items.length) {
+      chatPickerOpen = false;
+      const numTail = trimmed.match(/^(.*?\s)?(\d+(?:[.,]\d+)?)$/);
+      let unitChips = '';
+      if (numTail && numTail[1]) {
+        const val = parseFloat(numTail[2].replace(',', '.'));
+        if (val > 0 && val < 1000) {
+          const opts = [];
+          if (numTail[2].includes(',') || numTail[2].includes('.') || val <= 50) opts.push(`${trimmed}jt`);
+          opts.push(`${trimmed}rb`);
+          if (!numTail[2].includes(',') && !numTail[2].includes('.') && val <= 99) opts.push(`${trimmed}0rb`);
+          unitChips = opts.map(u => `<button type="button" class="chat-pv-unit" data-pv-fill="${esc(u)}">${esc(u)}</button>`).join('');
+        }
+      }
+      box.classList.remove('hidden');
+      box.innerHTML = unitChips
+        ? `<div class="chat-pv-hint">${CHAT_HELP_SVG}<span>Lengkapi satuan:</span>${unitChips}</div>`
+        : `<div class="chat-pv-hint">${CHAT_HELP_SVG}<span>Jumlah belum terbaca — coba <button type="button" class="chat-pv-unit" data-pv-fill="${esc(trimmed)} 50rb">“${esc(trimmed)} 50rb”</button></span></div>`;
+      return;
+    }
+
+    // 3. Amount detected -> floating frosted pastel interactive pills (Money Journal style)
+    const first = parsed.items[0];
+    const effType = chatDraftOverrides.type || first.type;
+    let effCatId = first.categoryId;
+    if (chatDraftOverrides.categoryId !== undefined) {
+      effCatId = chatDraftOverrides.categoryId;
+    } else if (effType !== first.type) {
+      effCatId = matchUserCategoryForChat(first.description + ' ' + trimmed, effType);
+    }
+    const effDate = chatDraftOverrides.date || first.date;
+
+    const cat = getCategoryById(effCatId, effType);
+    const catList = effType === 'income' ? state.incomeCategories : state.expenseCategories;
+    const catIconDef = effType === 'expense' && cat ? getCategoryIconDef(cat) : null;
+    const catTone = effType === 'income' ? 'tone-mint' : (catIconDef ? catIconDef.tone : 'tone-honey');
+    const catIconSvg = catIconDef ? catIconDef.svg : CATEGORY_ICONS.tag.svg;
+    const typeTone = effType === 'income' ? 'tone-mint' : 'tone-rose';
+    const amtText = `${effType === 'income' ? '+' : '−'}${formatRp(first.amount)}`;
+    const extraPill = parsed.items.length > 1
+      ? `<span class="chat-pv-pill tone-slate" style="cursor:default;">+${parsed.items.length - 1} item</span>`
+      : '';
+
+    const pickerHtml = chatPickerOpen ? `
+      <div class="chat-pv-picker" role="listbox" aria-label="Pilih kategori">
+        ${catList.map(c => {
+          const ic = effType === 'expense' ? getCategoryIconDef(c).svg : '';
+          const active = c.id === effCatId ? 'active' : '';
+          return `<button type="button" class="chat-pv-pick-opt ${active}" data-pv-pick-cat="${esc(c.id)}">${ic}<span>${esc(c.name)}</span></button>`;
+        }).join('')}
+        <button type="button" class="chat-pv-pick-opt ${!effCatId ? 'active' : ''}" data-pv-pick-cat=""><span>Tanpa kategori</span></button>
+      </div>
+    ` : '';
+
+    box.classList.remove('hidden');
+    box.innerHTML = `
+      ${pickerHtml}
+      <div class="chat-pv-row">
+        <button type="button" class="chat-pv-pill tabular ${typeTone}" data-pv-action="toggle-type" title="Tap untuk ubah Keluar / Masuk">
+          <span>${esc(amtText)}</span>${CHAT_CHEV_SVG}
+        </button>
+        <button type="button" class="chat-pv-pill ${catTone}" data-pv-action="toggle-cat" title="Tap untuk ganti kategori">
+          ${catIconSvg}<span>${esc(cat ? cat.name : 'Pilih kategori')}</span>${CHAT_CHEV_SVG}
+        </button>
+        <button type="button" class="chat-pv-pill tone-slate" data-pv-action="toggle-date" title="Tap untuk ubah Hari ini / Kemarin">
+          ${CHAT_CAL_SVG}<span>${esc(formatChatDateLabel(effDate))}</span>${CHAT_CHEV_SVG}
+        </button>
+        ${extraPill}
+      </div>
+    `;
+  }
+
+  const dockChatInputEl = document.getElementById('dock-chat-input');
+  const dockSuggestBoxEl = document.getElementById('dock-chat-suggestions');
+  dockChatInputEl?.addEventListener('focus', () => renderDockChatSuggestions(true));
+  dockChatInputEl?.addEventListener('input', () => renderDockChatSuggestions(true));
+  dockChatInputEl?.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      chatPickerOpen = false;
+      renderDockChatSuggestions(false);
+    }
+  });
+  dockChatInputEl?.addEventListener('blur', () => {
+    setTimeout(() => {
+      if (document.activeElement !== dockChatInputEl && !chatPickerOpen) {
+        renderDockChatSuggestions(false);
+      }
+    }, 150);
+  });
+  dockSuggestBoxEl?.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('button')) e.preventDefault();
+  });
+  dockSuggestBoxEl?.addEventListener('click', (e) => {
+    const fillBtn = e.target.closest('[data-pv-fill]');
+    if (fillBtn && dockChatInputEl) {
+      const val = fillBtn.dataset.pvFill || '';
+      dockChatInputEl.value = val;
+      dockChatInputEl.focus();
+      dockChatInputEl.setSelectionRange(val.length, val.length);
+      renderDockChatSuggestions(true);
+      return;
+    }
+
+    const pickBtn = e.target.closest('[data-pv-pick-cat]');
+    if (pickBtn) {
+      chatDraftOverrides.categoryId = pickBtn.dataset.pvPickCat || null;
+      chatPickerOpen = false;
+      dockChatInputEl?.focus();
+      renderDockChatSuggestions(true);
+      return;
+    }
+
+    const actBtn = e.target.closest('[data-pv-action]');
+    if (!actBtn || !dockChatInputEl) return;
+    const action = actBtn.dataset.pvAction;
+    const parsed = parseIndonesianChat(dockChatInputEl.value);
+    const first = parsed.items?.[0];
+    if (!first) return;
+
+    if (action === 'toggle-type') {
+      const curr = chatDraftOverrides.type || first.type;
+      chatDraftOverrides.type = curr === 'expense' ? 'income' : 'expense';
+      chatDraftOverrides.categoryId = undefined;
+      chatPickerOpen = false;
+    } else if (action === 'toggle-cat') {
+      chatPickerOpen = !chatPickerOpen;
+    } else if (action === 'toggle-date') {
+      const today = todayISO();
+      const yesterday = addDays(today, -1);
+      const curr = chatDraftOverrides.date || first.date;
+      chatDraftOverrides.date = curr === today ? yesterday : today;
+      chatPickerOpen = false;
+    }
+    dockChatInputEl.focus();
+    renderDockChatSuggestions(true);
+  });
+
   document.getElementById('form-dock-chat')?.addEventListener('submit', (e) => {
     e.preventDefault();
     const inp = document.getElementById('dock-chat-input');
     const text = (inp?.value || '').trim();
     if (!text) return;
+    const overrides = (chatDraftOverrides.type || chatDraftOverrides.categoryId !== undefined || chatDraftOverrides.date)
+      ? { ...chatDraftOverrides }
+      : null;
     inp.value = '';
-    processChatMessage(text);
+    resetChatDraftOverrides();
+    renderDockChatSuggestions(false);
+    processChatMessage(text, overrides);
     renderAll();
   });
   document.getElementById('btn-open-full-chat')?.addEventListener('click', () => {
     lastQuickChatReply = null;
+    resetChatDraftOverrides();
+    renderDockChatSuggestions(false);
     renderDockChatReply();
     openTransactionModal(null, 'chat');
   });
@@ -4040,6 +4363,7 @@ function jsonOut(obj) {
   initTheme();
   loadSyncConfig();
   loadState();
+  if (cleanupImportedMyBCADescriptions()) saveState(false);
   const initialCycle = findCycleForDate(todayISO());
   selectedCycle = { year: initialCycle.year, month: initialCycle.month };
   scheduleYear = initialCycle.year;
@@ -4052,5 +4376,5 @@ function jsonOut(obj) {
     smartSyncWithCloud(true);
   }
 
-  window.__gajianFlow = { parseMyBCAMutasi, parseIndonesianChat, processChatMessage, getPaydayForMonth, getState: () => state };
+  window.__gajianFlow = { parseMyBCAMutasi, parseMyBCATwoColumnOCR, cleanBCADescription, parseIndonesianChat, processChatMessage, getPaydayForMonth, getState: () => state };
 })();
