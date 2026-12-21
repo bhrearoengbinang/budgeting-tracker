@@ -722,17 +722,58 @@ function jsonOut(obj) {
     return 'expense';
   }
 
+  function extractEmbeddedBCADate(text, fallbackYear) {
+    const s = String(text || '');
+    // BCA QRIS format: "TGL: 1221 QR ..." -> MMDD (12=month, 21=day)
+    let m = s.match(/\b(?:TGL|TANGGAL)\s*[:.]?\s*(\d{2})(\d{2})\b/i);
+    if (m) {
+      let a = Number(m[1]), b = Number(m[2]);
+      let mon = a, day = b;
+      if (a > 12 && b >= 1 && b <= 12) { day = a; mon = b; }
+      if (mon >= 1 && mon <= 12 && day >= 1 && day <= 31) {
+        return { iso: toISO(fallbackYear, mon, day), hadExplicitYear: false };
+      }
+    }
+    // BCA FTFVA / FTSCY / transfer format: "2112/FTFVA/..." -> DDMM (21=day, 12=month)
+    m = s.match(/(?:^|\s)(\d{2})(\d{2})\/(?:FTFVA|FTSCY|FT|TRSF|QR|BI|SW|VA)/i);
+    if (m) {
+      let a = Number(m[1]), b = Number(m[2]);
+      let day = a, mon = b;
+      if (b > 12 && a >= 1 && a <= 12) { mon = a; day = b; }
+      if (mon >= 1 && mon <= 12 && day >= 1 && day <= 31) {
+        return { iso: toISO(fallbackYear, mon, day), hadExplicitYear: false };
+      }
+    }
+    // Explicit DD/MM in text like "TGL: 21/12"
+    m = s.match(/\b(?:TGL|TANGGAL)\s*[:.]?\s*(\d{1,2})\/(\d{1,2})\b/i);
+    if (m) {
+      const day = Number(m[1]), mon = Number(m[2]);
+      if (mon >= 1 && mon <= 12 && day >= 1 && day <= 31) {
+        return { iso: toISO(fallbackYear, mon, day), hadExplicitYear: false };
+      }
+    }
+    return null;
+  }
+
   function cleanBCADescription(raw) {
     let s = String(raw || '').replace(/\s+/g, ' ').trim();
-    const cleaned = s
-      .replace(/^(TRSF E-BANKING (?:DB|CR)|BI-FAST (?:DB|CR)|SWITCHING (?:DB|CR)|TRANSAKSI DEBIT|KARTU DEBIT|DB OTOMATIS|KR OTOMATIS)\s+/i, '')
-      .replace(/\b\d{4}\/[A-Z0-9]+\/[A-Z0-9]+\b/g, '')
-      .replace(/\b\d{2}\/\d{2}\b/g, '')
-      .replace(/\b\d{1,3}(?:,\d{3})+\.\d{2}\b/g, '')
-      .replace(/\b(?:TANGGAL|TGL)\s*:\s*\d{2}\/\d{2}\b/gi, '')
+    // 1. Strip BCA transaction type labels (leading or trailing)
+    let cleaned = s
+      .replace(/\b(TRSF E-BANKING (?:DB|CR)|BI-FAST (?:DB|CR)|SWITCHING (?:DB|CR)|TRANSAKSI (?:DEBIT|KREDIT)|KARTU DEBIT|DB OTOMATIS|KR OTOMATIS|TRANSFER (?:DEBIT|KREDIT))\b/gi, ' ')
+      // 2. Strip myBCA QRIS header: "TGL: 1221 QR 914 00000.00" (even glued to merchant name!)
+      .replace(/\b(?:TANGGAL|TGL)\s*[:.]?\s*\d{2,4}\s*(?:QR|QRIS)\s*\d*\s*\d{3,}[.,]\d{2}\s*/gi, ' ')
+      .replace(/\b(?:TANGGAL|TGL)\s*[:.]?\s*\d{2}\/\d{2}\b/gi, ' ')
+      // 3. Strip myBCA FTFVA / FTSCY prefix: "2112/FTFVA/WS95271 20500/"
+      .replace(/\b\d{4}\/[A-Z0-9]+\/[A-Z0-9]+(?:\s+\d+)?\//gi, ' ')
+      .replace(/\b\d{4}\/[A-Z0-9]+\/[A-Z0-9]+\b/gi, ' ')
+      // 4. Strip trailing VA / long numeric reference suffixes like "- - 10023858057"
+      .replace(/(?:\s*-\s*)+\d{6,}\b/g, ' ')
+      .replace(/\b\d{2}\/\d{2}\b/g, ' ')
+      .replace(/\b\d{1,3}(?:,\d{3})+\.\d{2}\b/g, ' ')
+      .replace(/^[\s\-/:]+|[\s\-/:]+$/g, '')
       .replace(/\s+/g, ' ')
       .trim();
-    return cleaned.length >= 3 ? cleaned : s;
+    return cleaned.length >= 2 ? cleaned : s;
   }
 
   function suggestCategory(desc, type) {
@@ -887,30 +928,50 @@ function jsonOut(obj) {
       }
     }
 
-    // ---- STRATEGY B: Grouped Date-Header Mobile OCR / Copy-Paste (myBCA App HP!) ----
-    // Handles:
-    //   16 Des 2026
-    //   QRIS
-    //   KOPI KENANGAN SCBD
-    //   IDR 38.000,00 DB
-    //   TRSF E-BANKING DB
-    //   BAYAR KOSAN
-    //   -Rp 2.200.000,00
+    // ---- STRATEGY B: Grouped Date-Header / myBCA App HP / OCR Text ----
+    // Handles both grouped date headers ("16 Des 2026"), stacked 3-line dates ("20\nDec\n2026"),
+    // "PEND" rows with embedded dates ("2112/FTFVA/...", "TGL: 1221 QR ..."), and "IDR 51,750.00"
     if (results.length === 0) {
       const standaloneDateRegex = /^(?:(?:senin|selasa|rabu|kamis|jumat|sabtu|minggu|sen|sel|rab|kam|jum|sab|min),?\s*)?(?:\d{1,2}\s+(?:jan|feb|mar|apr|mei|may|jun|jul|agu|ags|aug|sep|sept|okt|oct|nov|des|dec)[a-z]*(?:\s+\d{2,4})?|\d{1,2}[-/]\d{1,2}(?:[-/]\d{2,4})?|hari ini|kemarin|today|yesterday)$/i;
       const standaloneAmtRegex = /^([+-])?\s*(?:Rp\.?\s*|IDR\s*)?(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{2}))\s*(DB|CR)?$/i;
+      const monthOnlyRegex = /^(january|february|march|april|may|june|july|august|september|october|november|december|januari|februari|maret|mei|juni|juli|agustus|oktober|desember|jan|feb|mar|apr|jun|jul|agu|ags|aug|sep|sept|okt|oct|nov|des|dec)$/i;
+      const myBCANoiseRegex = /^(account information|account no\.?|account transactions|card|pocket|search|pend|pending|transaksi|mutasi|^\d{3}\s*-\s*\d{3}\s*-\s*\d{4})$/i;
 
-      const dateHeaderCount = nonEmpty.filter(l => standaloneDateRegex.test(l.trim())).length;
       const amtLineCount = nonEmpty.filter(l => standaloneAmtRegex.test(l.trim())).length;
+      const dateHeaderCount = nonEmpty.filter(l => standaloneDateRegex.test(l.trim()) || /^pend$/i.test(l.trim())).length;
+      const hasMyBCACues = /\b(IDR\s+\d|TRSF E-BANKING|TRANSAKSI DEBIT|TRANSAKSI KREDIT|BI-FAST|QRIS|FTFVA|FTSCY|TGL:\s*\d{4})\b/i.test(rawText);
 
-      if (dateHeaderCount >= 1 && amtLineCount >= 1) {
+      if (amtLineCount >= 1 && (dateHeaderCount >= 1 || hasMyBCACues)) {
         detectedFormat = 'Teks Aplikasi myBCA HP / OCR';
-        let activeDate = { iso: todayISO(), hadExplicitYear: true };
+        let activeDate = null; // null means use embedded date or todayISO()
         let descBuffer = [];
 
-        for (const rawLine of lines) {
-          const line = rawLine.trim();
+        for (let i = 0; i < lines.length; i++) {
+          const line = lines[i].trim();
           if (!line || skipRowRegex.test(line)) continue;
+          if (myBCANoiseRegex.test(line) || /^\d{3}\s*-\s*\d{3}\s*-\s*\d{4}$/.test(line)) {
+            if (/^pend$/i.test(line)) activeDate = null;
+            continue;
+          }
+
+          // Stacked 3-line date: "20" + "Dec" + "2026"
+          if (/^\d{1,2}$/.test(line) && i + 1 < lines.length && monthOnlyRegex.test(lines[i + 1].trim())) {
+            const dNum = Number(line);
+            const monStr = lines[i + 1].trim();
+            const yrLine = (i + 2 < lines.length && /^20\d{2}$/.test(lines[i + 2].trim())) ? lines[i + 2].trim() : '';
+            const pd = parseBCADateWithContext(`${dNum} ${monStr}${yrLine ? ' ' + yrLine : ''}`);
+            if (pd.iso) {
+              activeDate = pd;
+              i += yrLine ? 2 : 1;
+              continue;
+            }
+          }
+
+          // Standalone month header ("December") or standalone year ("2026")
+          if (monthOnlyRegex.test(line) || /^20\d{2}$/.test(line)) {
+            if (/^20\d{2}$/.test(line)) detectedYear = Number(line);
+            continue;
+          }
 
           if (standaloneDateRegex.test(line)) {
             const pd = parseBCADateWithContext(line);
@@ -927,9 +988,11 @@ function jsonOut(obj) {
             if (!isNaN(val) && val > 0 && descBuffer.length > 0) {
               const rawDesc = descBuffer.join(' ').replace(/\s+/g, ' ').trim();
               const type = inferTypeFromBCADesc(rawDesc, am[3] || '', am[1] || '');
+              const embedded = extractEmbeddedBCADate(rawDesc, detectedYear);
+              const chosenDate = activeDate || embedded || { iso: todayISO(), hadExplicitYear: true };
               results.push({
-                date: activeDate.iso,
-                hadExplicitYear: activeDate.hadExplicitYear,
+                date: chosenDate.iso,
+                hadExplicitYear: chosenDate.hadExplicitYear,
                 rawDesc,
                 amount: val,
                 type
@@ -939,7 +1002,7 @@ function jsonOut(obj) {
             }
           }
 
-          // Ignore standalone timestamps like "14:22 WIB" or "14:22"
+          // Ignore standalone timestamps like "19:17" or "14:22 WIB"
           if (/^\d{1,2}:\d{2}(?::\d{2})?(?:\s*WIB|WITA|WIT)?$/i.test(line)) continue;
           descBuffer.push(line);
         }
@@ -1028,17 +1091,27 @@ function jsonOut(obj) {
       }
     }
 
+    return buildStagedRowsFromRaw(results, detectedFormat, detectedPeriodText, detectedYear);
+  }
+
+  function buildStagedRowsFromRaw(results, detectedFormat, detectedPeriodText = '', detectedYear = new Date().getFullYear()) {
     const existingFingerprints = new Set(
       state.transactions.map(t => t.fingerprint || makeFingerprint(t.date, t.type, t.amount, t.rawDescription || t.description))
     );
+    const seenInBatch = new Set();
 
-    const staged = results.map((r, idx) => {
+    const staged = [];
+    results.forEach((r, idx) => {
       const cleanDesc = cleanBCADescription(r.rawDesc);
       const fp = makeFingerprint(r.date, r.type, r.amount, r.rawDesc);
+      // Skip exact overlap across multiple scrolling screenshots in the same batch
+      if (seenInBatch.has(fp)) return;
+      seenInBatch.add(fp);
+
       const isDuplicate = existingFingerprints.has(fp);
       const suggestedCategoryId = suggestCategory(r.rawDesc + ' ' + cleanDesc, r.type);
       const cycle = findCycleForDate(r.date);
-      return {
+      staged.push({
         tempId: 'imp_' + idx + '_' + Math.random().toString(36).slice(2, 6),
         selected: !isDuplicate,
         isDuplicate,
@@ -1052,10 +1125,327 @@ function jsonOut(obj) {
         cycleKey: cycle.key,
         cycleLabel: cycle.label,
         fingerprint: fp
-      };
+      });
     });
 
     return { rows: staged, format: detectedFormat, periodHint: detectedPeriodText, yearUsed: detectedYear };
+  }
+
+  // =========================================================================
+  // 6A. IN-BROWSER myBCA SCREENSHOT (.JPG/.PNG) OCR ENGINE (TESSERACT.JS v5)
+  // =========================================================================
+  let ocrBusy = false;
+  let ocrStatusText = '';
+  let ocrProgressPct = 0;
+
+  function ensureTesseractLoaded() {
+    if (window.Tesseract) return Promise.resolve(window.Tesseract);
+    return new Promise((resolve, reject) => {
+      const existing = document.getElementById('tesseract-cdn-script');
+      if (existing) {
+        existing.addEventListener('load', () => resolve(window.Tesseract));
+        existing.addEventListener('error', () => reject(new Error('Gagal memuat mesin OCR (cek koneksi internet).')));
+        return;
+      }
+      const s = document.createElement('script');
+      s.id = 'tesseract-cdn-script';
+      s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+      s.async = true;
+      s.onload = () => window.Tesseract ? resolve(window.Tesseract) : reject(new Error('Mesin OCR tidak tersedia.'));
+      s.onerror = () => reject(new Error('Gagal mengunduh mesin OCR. Pastikan perangkat terhubung internet saat pemindaian pertama.'));
+      document.head.appendChild(s);
+    });
+  }
+
+  function loadImageFromFile(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error(`File gambar "${file.name}" tidak dapat dibaca.`)); };
+      img.src = url;
+    });
+  }
+
+  function sampleAmountColorType(origCtx, origW, origH, bbox, cropX, cropY, scale) {
+    if (!origCtx || !bbox) return null;
+    const sx = Math.max(0, Math.floor(cropX + bbox.x0 / scale));
+    const sy = Math.max(0, Math.floor(cropY + bbox.y0 / scale));
+    const sw = Math.max(1, Math.min(origW - sx, Math.ceil((bbox.x1 - bbox.x0) / scale)));
+    const sh = Math.max(1, Math.min(origH - sy, Math.ceil((bbox.y1 - bbox.y0) / scale)));
+    const data = origCtx.getImageData(sx, sy, sw, sh).data;
+    let redScore = 0, greenScore = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      const r = data[i], g = data[i + 1], b = data[i + 2];
+      if (r - g > 35 && r - b > 30 && r > 105) redScore++;
+      if (g - r > 20 && g > 85 && g >= b) greenScore++;
+    }
+    if (greenScore >= 12 && greenScore > redScore * 1.4) return 'income';
+    if (redScore >= 12 && redScore > greenScore * 1.4) return 'expense';
+    return null;
+  }
+
+  function parseMyBCATwoColumnOCR(rightLines, leftWords, defaultYear, colorSampler = null) {
+    const amtRegex = /^([+-])?\s*(?:IDR|Rp\.?)\s*(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{2}))\s*(DB|CR)?$/i;
+    const monthMapRegex = /^(january|february|march|april|may|june|july|august|september|october|november|december|januari|februari|maret|mei|juni|juli|agustus|oktober|desember|jan|feb|mar|apr|jun|jul|agu|ags|aug|sep|sept|okt|oct|nov|des|dec)$/i;
+    const headerNoiseRegex = /^(account|transactions|card|pocket|search|mutasi|filter|riwayat|\W+|.{1,3})$/i;
+
+    // Detect any explicit 4-digit year in left column (e.g. 2026)
+    let pageYear = defaultYear || new Date().getFullYear();
+    for (const w of (leftWords || [])) {
+      const t = (w.text || '').trim();
+      if (/^20\d{2}$/.test(t)) { pageYear = Number(t); break; }
+    }
+
+    // Find all IDR amount lines in right column as exact transaction anchors
+    const cleanLines = (rightLines || [])
+      .map(l => ({ text: String(l.text || '').replace(/\s+/g, ' ').trim(), bbox: l.bbox || { x0: 0, y0: 0, x1: 0, y1: 0 } }))
+      .filter(l => l.text.length > 0);
+
+    const anchors = [];
+    cleanLines.forEach((l, idx) => {
+      const m = l.text.match(amtRegex);
+      if (m) {
+        const val = parseBCAAmount(m[2]);
+        if (!isNaN(val) && val > 0) {
+          anchors.push({ idx, line: l, sign: m[1] || '', rawAmt: m[2], dc: m[3] || '', amount: val });
+        }
+      }
+    });
+
+    if (anchors.length === 0) return [];
+
+    const results = [];
+    let prevAnchorIdx = -1;
+    let prevAnchorY1 = 0;
+
+    for (const anc of anchors) {
+      const ancLineH = Math.max(16, (anc.line.bbox.y1 - anc.line.bbox.y0) || 32);
+      const segLines = [];
+      for (let i = prevAnchorIdx + 1; i < anc.idx; i++) {
+        const txt = cleanLines[i].text;
+        // Skip distant header/search-bar lines above the first transaction (myBCA rows sit within ~7.5 line-heights of their IDR anchor)
+        if (prevAnchorIdx === -1) {
+          if (anc.line.bbox.y0 - cleanLines[i].bbox.y1 > ancLineH * 7.5) continue;
+          if (headerNoiseRegex.test(txt) || /transactions\s+card|card\s+pocket|account\s+info/i.test(txt)) continue;
+        }
+        if (/^[^a-zA-Z0-9]{1,4}$/.test(txt)) continue;
+        segLines.push(txt);
+      }
+
+      const rawDesc = segLines.join(' ').replace(/\s+/g, ' ').trim();
+      const bandTop = prevAnchorIdx === -1 ? Math.max(0, anc.line.bbox.y0 - 260) : prevAnchorY1;
+      const bandBottom = anc.line.bbox.y1 + 28;
+
+      // Gather left-column tokens vertically aligned with this transaction band
+      const leftInBand = (leftWords || [])
+        .map(w => ({ text: String(w.text || '').trim(), bbox: w.bbox || { y0: 0, y1: 0 } }))
+        .filter(w => {
+          if (!w.text) return false;
+          const cy = (w.bbox.y0 + w.bbox.y1) / 2;
+          return cy >= bandTop && cy <= bandBottom;
+        })
+        .sort((a, b) => a.bbox.y0 - b.bbox.y0);
+
+      let dateInfo = null;
+      const isPend = leftInBand.some(w => /^pend/i.test(w.text));
+      if (!isPend && leftInBand.length > 0) {
+        const dayTok = leftInBand.find(w => /^\d{1,2}$/.test(w.text) && Number(w.text) >= 1 && Number(w.text) <= 31);
+        const monTok = leftInBand.find(w => monthMapRegex.test(w.text));
+        const yrTok = leftInBand.find(w => /^20\d{2}$/.test(w.text));
+        if (dayTok && monTok) {
+          const yr = yrTok ? Number(yrTok.text) : pageYear;
+          const iso = parseBCADate(`${dayTok.text} ${monTok.text} ${yr}`, yr);
+          if (iso) dateInfo = { iso, hadExplicitYear: Boolean(yrTok) };
+        }
+      }
+
+      // If PEND or left date not found, extract embedded BCA date ("TGL: 1221", "2112/FTFVA/...")
+      if (!dateInfo) {
+        dateInfo = extractEmbeddedBCADate(rawDesc, pageYear) || { iso: todayISO(), hadExplicitYear: true };
+      }
+
+      // Type: explicit text cue + RGB color verification on the IDR line
+      let type = inferTypeFromBCADesc(rawDesc, anc.dc, anc.sign);
+      const hasExplicitTextType = Boolean(anc.dc || anc.sign || /\b(DB|CR|DEBIT|KREDIT|CREDIT|DEBET)\b/i.test(rawDesc));
+      if (colorSampler) {
+        const colorType = colorSampler(anc.line.bbox);
+        if (colorType && !hasExplicitTextType) type = colorType;
+        else if (colorType === 'income' && !/\b(DB|DEBIT|DEBET)\b/i.test(rawDesc)) type = 'income';
+      }
+
+      if (rawDesc.length >= 2) {
+        results.push({
+          date: dateInfo.iso,
+          hadExplicitYear: dateInfo.hadExplicitYear,
+          rawDesc,
+          amount: anc.amount,
+          type
+        });
+      }
+
+      prevAnchorIdx = anc.idx;
+      prevAnchorY1 = anc.line.bbox.y1;
+    }
+
+    return results;
+  }
+
+  function buildPreprocessedCanvas(origCanvas, cropX, cropY, cropW, cropH, scale, mode, isDarkScreenshot) {
+    const tmp = document.createElement('canvas');
+    tmp.width = Math.max(1, Math.round(cropW * scale));
+    tmp.height = Math.max(1, Math.round(cropH * scale));
+    const ctx = tmp.getContext('2d', { willReadFrequently: true });
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(origCanvas, cropX, cropY, cropW, cropH, 0, 0, tmp.width, tmp.height);
+
+    const imgData = ctx.getImageData(0, 0, tmp.width, tmp.height);
+    const d = imgData.data;
+    for (let i = 0; i < d.length; i += 4) {
+      let r = d[i], g = d[i + 1], b = d[i + 2];
+      if (isDarkScreenshot) { r = 255 - r; g = 255 - g; b = 255 - b; }
+      const mn = Math.min(r, g, b);
+      let v;
+      if (mode === 'left') {
+        // Stronger darkening for light-gray "20 / Dec / 2026" date stack
+        v = mn > 205 ? 255 : Math.max(0, Math.round((mn - 70) * 1.8));
+      } else {
+        // min(R,G,B) makes red IDR, green IDR, and navy text all crisp black
+        v = mn > 215 ? 255 : Math.max(0, Math.round((mn - 30) * 1.45));
+      }
+      d[i] = d[i + 1] = d[i + 2] = v;
+      d[i + 3] = 255;
+    }
+    ctx.putImageData(imgData, 0, 0);
+    return tmp;
+  }
+
+  async function scanMyBCAScreenshots(files, defaultYear, onProgress) {
+    const fileList = Array.from(files || []).filter(f => /^image\//i.test(f.type) || /\.(jpe?g|png|webp)$/i.test(f.name));
+    if (!fileList.length) throw new Error('Pilih minimal 1 file gambar screenshot (.JPG / .PNG).');
+
+    onProgress('Memuat mesin OCR lokal (Tesseract.js)...', 8);
+    const Tesseract = await ensureTesseractLoaded();
+
+    onProgress('Menyiapkan model pembaca teks...', 18);
+    const worker = await Tesseract.createWorker('eng', 1);
+
+    const allRawResults = [];
+    const fallbackTexts = [];
+
+    try {
+      for (let fIdx = 0; fIdx < fileList.length; fIdx++) {
+        const file = fileList[fIdx];
+        const basePct = 22 + Math.round((fIdx / fileList.length) * 72);
+        onProgress(`Membaca gambar ${fIdx + 1}/${fileList.length}: ${file.name}...`, basePct);
+
+        const img = await loadImageFromFile(file);
+        const w = img.naturalWidth || img.width;
+        const h = img.naturalHeight || img.height;
+
+        const origCanvas = document.createElement('canvas');
+        origCanvas.width = w;
+        origCanvas.height = h;
+        const origCtx = origCanvas.getContext('2d', { willReadFrequently: true });
+        origCtx.drawImage(img, 0, 0, w, h);
+
+        // Detect light vs dark mode screenshot from center sample
+        const centerData = origCtx.getImageData(Math.floor(w * 0.25), Math.floor(h * 0.45), Math.floor(w * 0.5), Math.floor(h * 0.3)).data;
+        let lumSum = 0, lumCnt = 0;
+        for (let i = 0; i < centerData.length; i += 16) {
+          lumSum += (centerData[i] + centerData[i + 1] + centerData[i + 2]) / 3;
+          lumCnt++;
+        }
+        const isDarkScreenshot = lumCnt > 0 && (lumSum / lumCnt) < 120;
+
+        // Detect white (or dark) transaction body vertically, skipping myBCA dark-blue header & Android nav bar
+        const fullData = origCtx.getImageData(0, 0, w, h).data;
+        const isBgPixel = (r, g, b) => isDarkScreenshot
+          ? (r < 42 && g < 48 && b < 58)
+          : (r > 232 && g > 232 && b > 232);
+
+        let yStart = 0;
+        for (let y = Math.floor(h * 0.08); y < Math.floor(h * 0.62); y++) {
+          let bgCnt = 0, tot = 0;
+          for (let x = 0; x < w; x += 4) {
+            const o = (y * w + x) * 4;
+            if (isBgPixel(fullData[o], fullData[o + 1], fullData[o + 2])) bgCnt++;
+            tot++;
+          }
+          if (tot > 0 && bgCnt / tot > 0.84) { yStart = y; break; }
+        }
+
+        let yEnd = h;
+        for (let y = h - 1; y > Math.floor(h * 0.72); y--) {
+          let bgCnt = 0, tot = 0;
+          for (let x = 0; x < w; x += 4) {
+            const o = (y * w + x) * 4;
+            if (isBgPixel(fullData[o], fullData[o + 1], fullData[o + 2])) bgCnt++;
+            tot++;
+          }
+          if (tot > 0 && bgCnt / tot > 0.84) { yEnd = y + 1; break; }
+        }
+        if (yEnd - yStart < h * 0.25) { yStart = 0; yEnd = h; }
+
+        const bodyH = yEnd - yStart;
+        const scale = w < 900 ? 2 : 1.5;
+
+        // Pass 1: Right column (22%..99% width) with min-RGB darkening
+        const rCropX = Math.floor(w * 0.22);
+        const rCropW = Math.floor(w * 0.77);
+        const rightCanvas = buildPreprocessedCanvas(origCanvas, rCropX, yStart, rCropW, bodyH, scale, 'right', isDarkScreenshot);
+
+        onProgress(`Gambar ${fIdx + 1}/${fileList.length}: membaca nominal & keterangan...`, basePct + Math.round(25 / fileList.length));
+        await worker.setParameters({ tessedit_pageseg_mode: '6' });
+        const rightRes = await worker.recognize(rightCanvas);
+
+        // Pass 2: Left column (2%..23% width) for stacked dates ("20 / Dec / 2026") & "PEND"
+        const lCropX = Math.floor(w * 0.02);
+        const lCropW = Math.floor(w * 0.21);
+        const leftCanvas = buildPreprocessedCanvas(origCanvas, lCropX, yStart, lCropW, bodyH, scale, 'left', isDarkScreenshot);
+
+        onProgress(`Gambar ${fIdx + 1}/${fileList.length}: membaca tanggal & warna mutasi...`, basePct + Math.round(50 / fileList.length));
+        await worker.setParameters({ tessedit_pageseg_mode: '11' });
+        const leftRes = await worker.recognize(leftCanvas);
+
+        const parsedRows = parseMyBCATwoColumnOCR(
+          rightRes?.data?.lines || [],
+          leftRes?.data?.words || [],
+          defaultYear,
+          (bbox) => sampleAmountColorType(origCtx, w, h, bbox, rCropX, yStart, scale)
+        );
+
+        if (parsedRows.length > 0) {
+          allRawResults.push(...parsedRows);
+        } else {
+          // Fallback: full-width single-pass OCR for cropped or non-standard screenshots
+          const fullCanvas = buildPreprocessedCanvas(origCanvas, 0, yStart, w, bodyH, scale, 'right', isDarkScreenshot);
+          await worker.setParameters({ tessedit_pageseg_mode: '6' });
+          const fullRes = await worker.recognize(fullCanvas);
+          if (fullRes?.data?.text) fallbackTexts.push(fullRes.data.text);
+        }
+      }
+    } finally {
+      await worker.terminate();
+    }
+
+    onProgress('Menyusun daftar transaksi...', 96);
+
+    if (allRawResults.length > 0) {
+      return buildStagedRowsFromRaw(
+        allRawResults,
+        `Scan Screenshot myBCA (${fileList.length} gambar)`,
+        '',
+        defaultYear
+      );
+    }
+
+    if (fallbackTexts.length > 0) {
+      return parseMyBCAMutasi(fallbackTexts.join('\n'), defaultYear);
+    }
+
+    return { rows: [], format: 'Screenshot OCR', periodHint: '', yearUsed: defaultYear };
   }
 
   function generateSampleMyBCAMobileText() {
@@ -2330,11 +2720,11 @@ function jsonOut(obj) {
             <strong class="tabular">${selectedRows.length} / ${importStaging.length}</strong>
           </div>
           <div class="surface-subtle row-between" style="padding:10px 12px;">
-            <span class="text-xs muted">Total Pengeluaran (DB)</span>
+            <span class="text-xs muted">Total Pengeluaran</span>
             <strong class="tabular text-error">-${formatRp(totalDB)}</strong>
           </div>
           <div class="surface-subtle row-between" style="padding:10px 12px;">
-            <span class="text-xs muted">Total Pemasukan (CR)</span>
+            <span class="text-xs muted">Total Pemasukan</span>
             <strong class="tabular text-success">+${formatRp(totalCR)}</strong>
           </div>
         </div>
@@ -2346,7 +2736,7 @@ function jsonOut(obj) {
                 <th style="width:32px;"><input id="imp-check-all" type="checkbox" ${selectedRows.length === importStaging.length ? 'checked' : ''} /></th>
                 <th>Tanggal &amp; Siklus</th>
                 <th>Keterangan Mutasi</th>
-                <th>Tipe (DB/CR)</th>
+                <th>Tipe</th>
                 <th>Nominal</th>
                 <th>Masuk Kategori Mana?</th>
               </tr>
@@ -2368,8 +2758,8 @@ function jsonOut(obj) {
                       <div class="text-xs muted truncate" style="max-width:240px; margin-top:4px;" title="${esc(r.rawDescription)}">${esc(r.rawDescription)}</div>
                     </td>
                     <td style="vertical-align:top; white-space:nowrap;">
-                      <button class="badge ${r.type === 'income' ? 'badge-success' : 'badge-error'} imp-toggle-type" style="border:none; cursor:pointer; padding:5px 9px;" data-temp-id="${esc(r.tempId)}" title="Klik untuk tukar tipe">
-                        ${r.type === 'income' ? 'Pemasukan (CR)' : 'Pengeluaran (DB)'} ⇄
+                      <button class="badge ${r.type === 'income' ? 'badge-success' : 'badge-error'} imp-toggle-type" style="border:none; cursor:pointer; padding:5px 9px;" data-temp-id="${esc(r.tempId)}" title="Klik untuk tukar Pengeluaran / Pemasukan">
+                        ${r.type === 'income' ? 'Pemasukan' : 'Pengeluaran'} ⇄
                       </button>
                     </td>
                     <td class="tabular font-bold ${r.type === 'income' ? 'text-success' : ''}" style="vertical-align:top; white-space:nowrap;">
@@ -2397,33 +2787,64 @@ function jsonOut(obj) {
       </div>
     ` : '';
 
+    const ocrProgressHtml = ocrBusy ? `
+      <div id="ocr-progress-box" class="surface-subtle stack-xs" style="padding:12px 14px; border-color:var(--primary);">
+        <div class="row-between text-xs">
+          <strong id="ocr-status-label">${esc(ocrStatusText || 'Memindai screenshot myBCA...')}</strong>
+          <span id="ocr-pct-label" class="tabular font-bold">${ocrProgressPct}%</span>
+        </div>
+        <div class="progress-track progress-track-sm">
+          <div id="ocr-progress-fill" class="progress-fill" style="width:${ocrProgressPct}%; background:var(--pace-fill-safe);"></div>
+        </div>
+      </div>
+    ` : '';
+
     return `
       <div class="stack">
+        <!-- PRIMARY: Direct JPG / PNG Screenshot Scanner for myBCA Mobile -->
         <div class="card card-pad stack-sm">
           <div class="row-between">
             <div>
-              <h2 class="h2">Impor &amp; Konversi Mutasi BCA (Bulan Berjalan &amp; Rekap)</h2>
-              <div class="text-xs muted">Mendukung salin teks dari layar <strong>aplikasi myBCA HP</strong>, copy-paste tabel <strong>myBCA Web</strong>, <strong>CSV KlikBCA</strong>, dan teks <strong>e-Statement PDF</strong>.</div>
+              <h2 class="h2">Scan Screenshot Mutasi myBCA (.JPG / .PNG)</h2>
+              <div class="text-xs muted">Cukup screenshot layar <em>Account Transactions</em> di aplikasi myBCA HP lalu unggah di sini — bisa pilih beberapa gambar sekaligus.</div>
             </div>
-            <button id="btn-load-sample-mybca" class="btn btn-secondary btn-sm">Coba Contoh Format HP</button>
+            <div class="row text-xs">
+              <label for="mybca-year-select" class="muted">Tahun:</label>
+              <select id="mybca-year-select" class="input input-sm tabular" style="width:auto;">
+                ${[cycle.year - 1, cycle.year, cycle.year + 1].map(y => `<option value="${y}" ${y === cycle.year ? 'selected' : ''}>${y}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+
+          <label id="mybca-img-dropzone" for="mybca-img-input" class="dropzone" style="padding:22px 16px; border-color:var(--border-strong); background:var(--hero-bg); ${ocrBusy ? 'opacity:0.6; pointer-events:none;' : ''}">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="color:var(--success);">
+              <rect x="3" y="3" width="18" height="18" rx="3"></rect>
+              <circle cx="8.5" cy="8.5" r="1.5"></circle>
+              <polyline points="21 15 16 10 5 21"></polyline>
+            </svg>
+            <div class="font-bold text-sm">Pilih Screenshot Mutasi myBCA (.JPG / .PNG)</div>
+            <div class="text-xs muted" style="max-width:460px;">100% diproses lokal di HP/PC Anda (gambar tidak pernah dikirim ke server). Otomatis baca <strong>PEND</strong>, tanggal <strong>dd/mm/yyyy</strong>, nominal <strong>IDR</strong>, dan warna merah/hijau untuk pisahkan Pengeluaran &amp; Pemasukan.</div>
+            <span class="btn btn-primary btn-sm" style="margin-top:4px;">Pilih Gambar dari Galeri</span>
+            <input id="mybca-img-input" type="file" accept="image/*" multiple class="hidden" />
+          </label>
+
+          ${ocrProgressHtml}
+        </div>
+
+        ${stagingHtml}
+
+        <!-- SECONDARY: Manual Text Paste / KlikBCA CSV -->
+        <div class="card card-pad stack-sm">
+          <div class="row-between">
+            <div>
+              <h3 class="h3">Alternatif: Tempel Teks / Upload CSV KlikBCA</h3>
+              <div class="text-xs muted">Untuk pengguna <strong>myBCA Web</strong>, <strong>CSV KlikBCA</strong>, atau teks <strong>e-Statement PDF</strong>.</div>
+            </div>
+            <button id="btn-load-sample-mybca" class="btn btn-secondary btn-sm">Coba Contoh</button>
           </div>
 
           <div class="import-grid">
             <div class="stack-sm">
-              <div class="surface-subtle text-xs stack-xs" style="padding:12px;">
-                <div class="font-bold">Cara ambil mutasi BULAN BERJALAN (tanpa tunggu PDF bulan depan):</div>
-                <div><strong>1. Dari HP (myBCA App — paling praktis):</strong><br />
-                  <span class="muted">Buka <em>Mutasi Rekening</em> di myBCA → Screenshot layar → pakai <strong>Google Lens / Circle to Search / Salin Teks</strong> di galeri HP → <strong>Tempel (Paste)</strong> di kotak sebelah.</span>
-                </div>
-                <div><strong>2. Dari Laptop (myBCA Web / KlikBCA):</strong><br />
-                  <span class="muted">• <strong>myBCA Web</strong> (<code>mybca.bca.co.id</code>): pilih tanggal bulan berjalan → blok &amp; copy daftar mutasi → tempel di sini.<br />
-                  • <strong>KlikBCA</strong> (<code>ibank.klikbca.com</code>): Mutasi Rekening → pilih tanggal bulan berjalan → klik <strong>Download CSV</strong> lalu unggah di bawah.</span>
-                </div>
-                <div><strong>3. Rekap Bulan Lalu:</strong><br />
-                  <span class="muted">Buka <strong>e-Statement PDF</strong> di myBCA → blok &amp; salin daftar transaksi → tempel di kotak sebelah.</span>
-                </div>
-              </div>
-
               <label id="mybca-dropzone" for="mybca-file-input" class="dropzone">
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="color:var(--primary);">
                   <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
@@ -2437,32 +2858,14 @@ function jsonOut(obj) {
             </div>
 
             <div class="stack-xs">
-              <div class="row-between">
-                <label for="mybca-paste-area" class="text-xs font-bold">Tempel (Paste) Teks Mutasi myBCA di Sini</label>
-                <div class="row text-xs">
-                  <label for="mybca-year-select" class="muted">Tahun:</label>
-                  <select id="mybca-year-select" class="input input-sm tabular" style="width:auto;">
-                    ${[cycle.year - 1, cycle.year, cycle.year + 1].map(y => `<option value="${y}" ${y === cycle.year ? 'selected' : ''}>${y}</option>`).join('')}
-                  </select>
-                </div>
-              </div>
-              <textarea id="mybca-paste-area" rows="10" class="input input-mono" placeholder="Contoh hasil salin/OCR dari layar aplikasi myBCA HP:
-16 Des 2026
-QRIS
-KOPI KENANGAN SCBD
-IDR 38.000,00 DB
-TRSF E-BANKING DB
-BAYAR KOSAN
-IDR 2.200.000,00 DB
-
-Atau tempel tabel myBCA Web / CSV KlikBCA / e-Statement PDF..."></textarea>
+              <label for="mybca-paste-area" class="text-xs font-bold">Tempel (Paste) Teks Mutasi myBCA di Sini</label>
+              <textarea id="mybca-paste-area" rows="6" class="input input-mono" placeholder="Tempel teks hasil salin myBCA Web / KlikBCA CSV / e-Statement PDF..."></textarea>
               <div class="row" style="justify-content:flex-end;">
-                <button id="btn-parse-mybca" class="btn btn-primary">Konversi Mutasi Sekarang</button>
+                <button id="btn-parse-mybca" class="btn btn-secondary">Konversi Teks Sekarang</button>
               </div>
             </div>
           </div>
         </div>
-        ${stagingHtml}
       </div>
     `;
   }
@@ -3189,6 +3592,58 @@ Atau tempel tabel myBCA Web / CSV KlikBCA / e-Statement PDF..."></textarea>
       const yearSel = document.getElementById('mybca-year-select');
       const fileInput = document.getElementById('mybca-file-input');
       const dropzone = document.getElementById('mybca-dropzone');
+      const imgInput = document.getElementById('mybca-img-input');
+      const imgDropzone = document.getElementById('mybca-img-dropzone');
+
+      function updateOcrUI(status, pct) {
+        ocrStatusText = status;
+        ocrProgressPct = pct;
+        const lbl = document.getElementById('ocr-status-label');
+        const pctEl = document.getElementById('ocr-pct-label');
+        const fillEl = document.getElementById('ocr-progress-fill');
+        if (lbl) lbl.textContent = status;
+        if (pctEl) pctEl.textContent = `${pct}%`;
+        if (fillEl) fillEl.style.width = `${pct}%`;
+      }
+
+      async function handleScreenshots(files) {
+        if (!files || !files.length || ocrBusy) return;
+        const yr = Number(yearSel?.value) || cycle.year;
+        ocrBusy = true;
+        ocrStatusText = 'Menyiapkan pemindai screenshot...';
+        ocrProgressPct = 5;
+        renderAll();
+        try {
+          const res = await scanMyBCAScreenshots(files, yr, (status, pct) => updateOcrUI(status, pct));
+          ocrBusy = false;
+          if (!res.rows.length) {
+            showToast('Tidak ditemukan transaksi IDR pada gambar tersebut. Pastikan screenshot jelas menampilkan daftar mutasi myBCA.', 'warning');
+            renderAll();
+            return;
+          }
+          importStaging = res.rows;
+          importMeta = { format: res.format, periodHint: res.periodHint, yearUsed: res.yearUsed };
+          showToast(`${res.rows.length} transaksi berhasil dibaca dari screenshot!`);
+          renderAll();
+        } catch (err) {
+          ocrBusy = false;
+          showToast('Gagal membaca screenshot: ' + (err.message || err), 'error');
+          renderAll();
+        }
+      }
+
+      imgInput?.addEventListener('change', (e) => {
+        if (e.target.files?.length) handleScreenshots(e.target.files);
+      });
+      if (imgDropzone) {
+        imgDropzone.addEventListener('dragover', (e) => { e.preventDefault(); imgDropzone.classList.add('dragover'); });
+        imgDropzone.addEventListener('dragleave', () => imgDropzone.classList.remove('dragover'));
+        imgDropzone.addEventListener('drop', (e) => {
+          e.preventDefault();
+          imgDropzone.classList.remove('dragover');
+          if (e.dataTransfer?.files?.length) handleScreenshots(e.dataTransfer.files);
+        });
+      }
 
       function runParse(text) {
         const yr = Number(yearSel?.value) || cycle.year;
