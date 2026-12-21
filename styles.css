@@ -7,13 +7,13 @@
   --surface-glass: rgba(250, 251, 253, 0.90);
   --border: #e2e8ee;
   --border-strong: #cfd8e0;
-  --text: #131c24;
-  --text-muted: #60707e;
-  --placeholder: #8e9da9;
-  --primary: #16242c;
-  --primary-hover: #223540;
+  --text: #1c2630;
+  --text-muted: #667584;
+  --placeholder: #93a1ad;
+  --primary: #1a2831;
+  --primary-hover: #253844;
   --primary-fg: #ffffff;
-  --primary-soft: rgba(22, 36, 44, 0.08);
+  --primary-soft: rgba(26, 40, 49, 0.08);
   --success: #357a60;
   --success-soft: rgba(53, 122, 96, 0.11);
   --warning: #c47b2b;
@@ -22,20 +22,23 @@
   --error-soft: rgba(196, 83, 72, 0.11);
   --hero-bg: linear-gradient(135deg, #edf7f4 0%, #ffffff 68%);
   --hero-border: #d4eae3;
-  --pace-track: #e2e8ee;
+  --pace-track: #e8eff3;
   --pace-fill-safe: linear-gradient(90deg, #5ba890 0%, #3e8b78 100%);
   --pace-fill-over: linear-gradient(90deg, #d98b4c 0%, #c45348 100%);
-  --pace-marker: #131c24;
+  --pace-marker: #1c2630;
   --pace-marker-ring: #ffffff;
+  --chart-budget-bar: #c4dfee;
+  --chart-budget-dot: #7cb3d4;
+  --chart-track: #edf3f7;
   /* Inverted-contrast Chat Bar (Dark capsule in Light mode) */
-  --chat-pill-bg: #16242c;
-  --chat-pill-border: #16242c;
+  --chat-pill-bg: #18252d;
+  --chat-pill-border: #18252d;
   --chat-pill-fg: #ffffff;
   --chat-pill-ph: rgba(255, 255, 255, 0.66);
   --chat-pill-btn-bg: rgba(255, 255, 255, 0.13);
   --chat-pill-btn-hover: rgba(255, 255, 255, 0.22);
   --chat-pill-send-bg: #ffffff;
-  --chat-pill-send-fg: #16242c;
+  --chat-pill-send-fg: #18252d;
   --shadow-sm: 0 1px 2px rgba(19, 28, 36, 0.04);
   --shadow-lg: 0 16px 40px rgba(19, 28, 36, 0.12);
   --chart-1: #356384;
@@ -56,13 +59,13 @@
   --surface-glass: rgba(13, 19, 24, 0.90);
   --border: #23323e;
   --border-strong: #314453;
-  --text: #eef3f7;
-  --text-muted: #8da0b0;
+  --text: #e8eef3;
+  --text-muted: #8fa2b2;
   --placeholder: #5e7282;
-  --primary: #eef3f7;
-  --primary-hover: #dce6ee;
+  --primary: #e8eef3;
+  --primary-hover: #d8e3eb;
   --primary-fg: #0d1318;
-  --primary-soft: rgba(238, 243, 247, 0.10);
+  --primary-soft: rgba(232, 238, 243, 0.10);
   --success: #5ec29b;
   --success-soft: rgba(94, 194, 155, 0.14);
   --warning: #e5a153;
@@ -71,19 +74,22 @@
   --error-soft: rgba(227, 122, 112, 0.15);
   --hero-bg: linear-gradient(135deg, #132825 0%, #141d24 68%);
   --hero-border: #213f3a;
-  --pace-track: #253542;
+  --pace-track: #1f2e39;
   --pace-fill-safe: linear-gradient(90deg, #59b396 0%, #3e947d 100%);
   --pace-fill-over: linear-gradient(90deg, #e09352 0%, #df6458 100%);
-  --pace-marker: #eef3f7;
+  --pace-marker: #e8eef3;
   --pace-marker-ring: #141d24;
+  --chart-budget-bar: #2d556c;
+  --chart-budget-dot: #6aa7ca;
+  --chart-track: #19252e;
   /* Inverted-contrast Chat Bar (Light capsule in Dark mode) */
   --chat-pill-bg: #eef3f7;
   --chat-pill-border: #eef3f7;
-  --chat-pill-fg: #0d1318;
-  --chat-pill-ph: rgba(13, 19, 24, 0.56);
-  --chat-pill-btn-bg: rgba(13, 19, 24, 0.09);
-  --chat-pill-btn-hover: rgba(13, 19, 24, 0.16);
-  --chat-pill-send-bg: #16242c;
+  --chat-pill-fg: #141e26;
+  --chat-pill-ph: rgba(20, 30, 38, 0.54);
+  --chat-pill-btn-bg: rgba(20, 30, 38, 0.09);
+  --chat-pill-btn-hover: rgba(20, 30, 38, 0.16);
+  --chat-pill-send-bg: #18252d;
   --chat-pill-send-fg: #ffffff;
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
   --shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.54);
@@ -103,15 +109,23 @@ html, body {
   min-height: 100%;
   background: var(--bg);
   color: var(--text);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: "Figtree", ui-rounded, -apple-system, BlinkMacSystemFont, "SF Pro Rounded", "SF Pro Text", "Segoe UI", Roboto, sans-serif;
   font-size: 14px;
-  line-height: 1.5;
-  letter-spacing: -0.005em;
+  font-weight: 400;
+  line-height: 1.52;
+  letter-spacing: -0.008em;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
   -webkit-tap-highlight-color: transparent;
 }
 
-.tabular { font-variant-numeric: tabular-nums; }
+button, input, select, textarea {
+  font-family: inherit;
+  letter-spacing: inherit;
+}
+
+.tabular { font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1, "cv02" 1, "cv03" 1, "cv04" 1; }
 .hidden { display: none !important; }
 .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -712,7 +726,7 @@ tbody tr:hover { background: var(--surface-subtle); }
 }
 
 /* Text Helpers */
-.h2 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: -0.015em; }
+.h2 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.015em; }
 .h3 { margin: 0; font-size: 14px; font-weight: 600; }
 .muted { color: var(--text-muted); }
 .text-xs { font-size: 12px; }
@@ -877,16 +891,23 @@ tbody tr:hover { background: var(--surface-subtle); }
   padding-left: 14px;
 }
 .budget-hero-val {
-  font-size: 20px;
-  font-weight: 800;
+  font-size: 21px;
+  font-weight: 700;
   letter-spacing: -0.025em;
   line-height: 1.2;
   margin-top: 3px;
   word-break: break-word;
 }
+.rp-prefix {
+  font-size: 0.68em;
+  font-weight: 500;
+  opacity: 0.76;
+  margin-right: 2px;
+  letter-spacing: 0;
+}
 @media (max-width: 420px) {
   .budget-hero-val {
-    font-size: 17px;
+    font-size: 18px;
   }
 }
 .pace-bar-row {
@@ -1166,6 +1187,91 @@ tbody tr:hover { background: var(--surface-subtle); }
   background: var(--surface-subtle);
   color: var(--text);
   border-color: var(--primary);
+}
+
+/* Soft Pastel Circular Category Icon Badges (Light & Dark Mode) */
+.cat-icon-badge {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: transform 140ms ease;
+}
+.cat-icon-badge-sm {
+  width: 28px;
+  height: 28px;
+}
+.cat-icon-badge svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.9;
+}
+.cat-icon-badge-sm svg {
+  width: 14px;
+  height: 14px;
+}
+
+.tone-peach    { background: #fadec9; color: #b56322; }
+.tone-honey    { background: #fef1cf; color: #b5831d; }
+.tone-sky      { background: #d5e8f4; color: #2f648a; }
+.tone-mint     { background: #d8efe6; color: #2d755a; }
+.tone-lavender { background: #e8def0; color: #79569c; }
+.tone-rose     { background: #f6dfdd; color: #b84a40; }
+.tone-pink     { background: #f5dfea; color: #a8497b; }
+.tone-indigo   { background: #dde4f5; color: #445ca1; }
+.tone-slate    { background: #e6ecf0; color: #546573; }
+
+[data-theme="dark"] .tone-peach    { background: rgba(230, 152, 86, 0.18); color: #efb078; }
+[data-theme="dark"] .tone-honey    { background: rgba(232, 190, 88, 0.18); color: #edd07b; }
+[data-theme="dark"] .tone-sky      { background: rgba(94, 168, 218, 0.18); color: #87c4eb; }
+[data-theme="dark"] .tone-mint     { background: rgba(94, 194, 155, 0.18); color: #7ad3b1; }
+[data-theme="dark"] .tone-lavender { background: rgba(168, 130, 206, 0.18); color: #c7a7e6; }
+[data-theme="dark"] .tone-rose     { background: rgba(227, 122, 112, 0.18); color: #ee978f; }
+[data-theme="dark"] .tone-pink     { background: rgba(219, 122, 174, 0.18); color: #e89cc4; }
+[data-theme="dark"] .tone-indigo   { background: rgba(126, 152, 224, 0.18); color: #a0b7f0; }
+[data-theme="dark"] .tone-slate    { background: rgba(141, 160, 176, 0.16); color: #a8bac9; }
+
+/* Interactive Category Icon Picker */
+.icon-picker-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.icon-picker-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 36px;
+  height: 36px;
+  padding: 0 8px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 11.5px;
+  font-weight: 600;
+  transition: border-color 120ms ease, background 120ms ease, color 120ms ease, transform 90ms ease;
+}
+.icon-picker-btn:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-subtle);
+  color: var(--text);
+}
+.icon-picker-btn.active {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--text);
+  box-shadow: 0 0 0 2px var(--primary-soft);
+}
+.icon-picker-btn svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.9;
 }
 
 @keyframes slideUp {

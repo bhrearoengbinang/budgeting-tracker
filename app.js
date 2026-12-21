@@ -1152,16 +1152,24 @@ function jsonOut(obj) {
     }
     if (bestCat && bestScore >= 2) return bestCat;
 
-    // 3. Synonym fallback mapped strictly to user's existing categories
+    // 3. Synonym fallback mapped strictly to user's existing categories (best-score match)
     if (type === 'expense') {
+      const textMentionsPet = /(kucing|anjing|pet|hewan|peliharaan|whiskas|pasir)/i.test(lower);
       for (const grp of CHAT_SYNONYM_GROUPS) {
         const textHit = grp.textTokens.some(tk => new RegExp(`(?:^|[^a-z0-9])${tk.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:$|[^a-z0-9])`, 'i').test(lower));
         if (!textHit) continue;
-        const catHit = list.find(cat => {
+        let bestSynCat = null, bestSynScore = 0;
+        for (const cat of list) {
           const nm = `${cat.name || ''} ${cat.group || ''}`.toLowerCase();
-          return grp.catTokens.some(ct => nm.includes(ct));
-        });
-        if (catHit) return catHit.id;
+          // Don't route human food/coffee chats to pet categories like "Makanan kucing"
+          if (!textMentionsPet && /(kucing|anjing|pet|hewan|peliharaan)/i.test(nm)) continue;
+          let sc = 0;
+          for (const ct of grp.catTokens) {
+            if (nm.includes(ct)) sc += (lower.includes(ct) || (ct === 'kopi' && nm.includes('ngopi'))) ? 4 : 2;
+          }
+          if (sc > bestSynScore) { bestSynScore = sc; bestSynCat = cat; }
+        }
+        if (bestSynCat) return bestSynCat.id;
       }
     }
 
@@ -1598,6 +1606,104 @@ function jsonOut(obj) {
   }
 
   // =========================================================================
+  // 7B. REPRESENTATIVE CATEGORY SVG ICONS (100% OFFLINE + AUTO-INFERENCE)
+  // =========================================================================
+  const CATEGORY_ICONS = {
+    utensils: { label: 'Makan & Minum', tone: 'tone-peach', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>' },
+    coffee: { label: 'Kopi & Jajan', tone: 'tone-peach', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/><line x1="6" y1="2" x2="6" y2="4"/><line x1="10" y1="2" x2="10" y2="4"/><line x1="14" y1="2" x2="14" y2="4"/></svg>' },
+    home: { label: 'Rumah / Kos', tone: 'tone-honey', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>' },
+    bolt: { label: 'Listrik & Tagihan', tone: 'tone-lavender', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>' },
+    car: { label: 'Transport & Bensin', tone: 'tone-sky', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></svg>' },
+    bag: { label: 'Belanja', tone: 'tone-rose', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>' },
+    paw: { label: 'Peliharaan', tone: 'tone-mint', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="4" r="2"/><circle cx="18" cy="8" r="2"/><circle cx="20" cy="16" r="2"/><path d="M9 10a5 5 0 0 1 5 5v3.5a3.5 3.5 0 0 1-6.84 1.045Q6.52 17.48 4.46 16.84A3.5 3.5 0 0 1 5.5 10Z"/></svg>' },
+    heart: { label: 'Kesehatan', tone: 'tone-rose', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>' },
+    piggy: { label: 'Tabungan & Investasi', tone: 'tone-mint', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M19 5c-1.5 0-2.8 1.4-3 2-3.5-1.5-11-.3-11 5 0 1.8 0 3 2 4.5V20h4v-2h3v2h4v-4c1-.5 1.7-1 2-2h2v-4h-2c0-1-.5-1.5-1-2V5z"/><path d="M2 9v1c0 1.1.9 2 2 2h1"/><path d="M16 11h.01"/></svg>' },
+    users: { label: 'Keluarga & Sosial', tone: 'tone-indigo', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>' },
+    film: { label: 'Hiburan & Hobi', tone: 'tone-indigo', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="2" y1="7" x2="7" y2="7"/><line x1="2" y1="17" x2="7" y2="17"/><line x1="17" y1="17" x2="22" y2="17"/><line x1="17" y1="7" x2="22" y2="7"/></svg>' },
+    repeat: { label: 'Langganan & Internet', tone: 'tone-pink', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>' },
+    book: { label: 'Pendidikan & Buku', tone: 'tone-sky', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>' },
+    credit: { label: 'Cicilan & Kredit', tone: 'tone-rose', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>' },
+    gift: { label: 'Hadiah & Kado', tone: 'tone-pink', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg>' },
+    plane: { label: 'Liburan & Travel', tone: 'tone-sky', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg>' },
+    briefcase: { label: 'Kerja & Bisnis', tone: 'tone-slate', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>' },
+    tag: { label: 'Lainnya', tone: 'tone-slate', svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2H2v10l9.29 9.29c.94.94 2.48.94 3.42 0l6.58-6.58c.94-.94.94-2.48 0-3.42L12 2Z"/><path d="M7 7h.01"/></svg>' }
+  };
+
+  function inferCategoryIconKey(name, group = '') {
+    const hay = `${name || ''} ${group || ''}`.toLowerCase();
+    if (/(kucing|anjing|pet|hewan|peliharaan|whiskas|pasir)/.test(hay)) return 'paw';
+    if (/(kopi|ngopi|cafe|kafe|coffee|boba|teh|starbucks|kenangan|fore)/.test(hay)) return 'coffee';
+    if (/(makan|minum|kuliner|jajan|sarapan|warteg|resto|food|dapur|sembako|sayur|lauk|nasi)/.test(hay)) return 'utensils';
+    if (/(kos|kost|kontrakan|rumah|sewa|apartemen|tempat tinggal|kpr|ipl)/.test(hay)) return 'home';
+    if (/(listrik|pln|air|pdam|gas|token|tagihan|utilitas)/.test(hay)) return 'bolt';
+    if (/(bensin|bbm|pertamina|parkir|tol|transport|ojol|gojek|grab|kereta|krl|mrt|bus|mobil|motor|servis)/.test(hay)) return 'car';
+    if (/(belanja|grocer|mart|supermarket|baju|pakaian|sepatu|skincare|kosmetik|bulanan|shopping|tokped|shopee)/.test(hay)) return 'bag';
+    if (/(sehat|kesehatan|obat|apotek|dokter|rumah sakit|bpjs|asuransi|proteksi|gym|olahraga|vitamin)/.test(hay)) return 'heart';
+    if (/(tabung|nabung|tabungan|invest|reksadana|saham|emas|deposito|darurat|saving)/.test(hay)) return 'piggy';
+    if (/(orang tua|ortu|ibu|bapak|keluarga|anak|istri|suami|sosial|sedekah|zakat|infaq|donasi|amal)/.test(hay)) return 'users';
+    if (/(langganan|sub|netflix|spotify|youtube|icloud|wifi|internet|pulsa|kuota|paket data|indihome)/.test(hay)) return 'repeat';
+    if (/(hiburan|nonton|bioskop|film|game|hobi|konser|hangout|nongkrong|healing)/.test(hay)) return 'film';
+    if (/(belajar|kursus|sekolah|kuliah|buku|pendidikan|edukasi|les|spp)/.test(hay)) return 'book';
+    if (/(cicilan|kredit|cc|kartu kredit|pinjam|hutang|utang|paylater|angsuran)/.test(hay)) return 'credit';
+    if (/(hadiah|kado|traktir|kondangan|angpao|ultah)/.test(hay)) return 'gift';
+    if (/(liburan|travel|tiket|pesawat|hotel|mudik|staycation|wisata)/.test(hay)) return 'plane';
+    if (/(kerja|kantor|bisnis|usaha|laptop|gadget)/.test(hay)) return 'briefcase';
+    if (/tagihan/.test(hay)) return 'bolt';
+    if (/tabungan/.test(hay)) return 'piggy';
+    if (/keluarga/.test(hay)) return 'users';
+    if (/gaya hidup/.test(hay)) return 'film';
+    if (/kebutuhan/.test(hay)) return 'bag';
+    return 'tag';
+  }
+
+  function getCategoryIconDef(cat) {
+    if (!cat) return CATEGORY_ICONS.tag;
+    const key = (cat.icon && CATEGORY_ICONS[cat.icon]) ? cat.icon : inferCategoryIconKey(cat.name, cat.group);
+    return CATEGORY_ICONS[key] || CATEGORY_ICONS.tag;
+  }
+
+  function renderCategoryIcon(cat, size = 'md') {
+    const def = getCategoryIconDef(cat);
+    const sz = size === 'sm' ? 'cat-icon-badge-sm' : '';
+    return `<span class="cat-icon-badge ${sz} ${def.tone}" title="${esc(def.label)}" aria-hidden="true">${def.svg}</span>`;
+  }
+
+  function renderTxIcon(tx, cat) {
+    if (tx.type === 'income') {
+      return `<span class="cat-icon-badge cat-icon-badge-sm tone-mint" title="Pemasukan" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><line x1="17" y1="7" x2="7" y2="17"/><polyline points="17 17 7 17 7 7"/></svg></span>`;
+    }
+    if (cat) return renderCategoryIcon(cat, 'sm');
+    return `<span class="cat-icon-badge cat-icon-badge-sm tone-honey" title="Belum dikategorikan" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span>`;
+  }
+
+  function renderIconPicker(selectedKey, inputId) {
+    const val = selectedKey && CATEGORY_ICONS[selectedKey] ? selectedKey : '';
+    return `
+      <input type="hidden" id="${esc(inputId)}" value="${esc(val)}" />
+      <div class="icon-picker-grid" data-picker-for="${esc(inputId)}">
+        <button type="button" class="icon-picker-btn ${val === '' ? 'active' : ''}" data-icon-val="" title="Deteksi otomatis dari nama kategori">Auto</button>
+        ${Object.entries(CATEGORY_ICONS).map(([key, def]) => `
+          <button type="button" class="icon-picker-btn ${val === key ? 'active' : ''}" data-icon-val="${key}" title="${esc(def.label)}" aria-label="${esc(def.label)}">
+            ${def.svg}
+          </button>
+        `).join('')}
+      </div>
+    `;
+  }
+
+  function wireIconPicker(container, inputId) {
+    const picker = (container || document).querySelector(`[data-picker-for="${inputId}"]`);
+    const hidden = document.getElementById(inputId);
+    if (!picker || !hidden) return;
+    picker.querySelectorAll('.icon-picker-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        hidden.value = btn.dataset.iconVal || '';
+        picker.querySelectorAll('.icon-picker-btn').forEach(b => b.classList.toggle('active', b === btn));
+      });
+    });
+  }
+
+  // =========================================================================
   // 8. UI UTILITIES
   // =========================================================================
   function esc(s) {
@@ -1739,10 +1845,13 @@ function jsonOut(obj) {
             : `<span class="badge badge-success">Sisa ${formatRp(r.remaining)}</span>`;
         return `
           <div class="surface-subtle" style="padding:12px 14px;">
-            <div class="row-between" style="align-items:flex-start; margin-bottom:9px;">
-              <div class="row" style="align-items:flex-start; min-width:0; flex:1;">
-                <span class="dot" style="background:${r.color}; margin-top:6px;"></span>
-                <span class="font-bold text-sm budget-cat-name">${esc(r.name)}</span>
+            <div class="row-between" style="align-items:center; margin-bottom:10px;">
+              <div class="row" style="align-items:center; gap:10px; min-width:0; flex:1;">
+                ${renderCategoryIcon(r, 'md')}
+                <div style="min-width:0; flex:1;">
+                  <div class="font-bold text-sm budget-cat-name">${esc(r.name)}</div>
+                  <div class="text-xs muted tabular">${formatRp(r.budget)}</div>
+                </div>
               </div>
               ${statusBadge}
             </div>
@@ -1773,17 +1882,22 @@ function jsonOut(obj) {
     const chartHtml = activeCatRows.length ? (() => {
       const maxVal = Math.max(...activeCatRows.map(r => Math.max(r.budget, r.actual)), 1);
       return `<div class="stack-sm">` + activeCatRows.map(r => {
-        const bW = Math.max(2, (r.budget / maxVal) * 100);
-        const aW = Math.max(r.actual > 0 ? 2 : 0, (r.actual / maxVal) * 100);
-        const aColor = r.actual > r.budget && r.budget > 0 ? 'var(--error)' : r.color;
+        const bW = r.budget > 0 ? Math.max(3, (r.budget / maxVal) * 100) : 0;
+        const aW = r.actual > 0 ? Math.max(3, (r.actual / maxVal) * 100) : 0;
+        const isOver = r.actual > r.budget && r.budget > 0;
+        const aFill = isOver ? 'var(--pace-fill-over)' : 'var(--pace-fill-safe)';
         return `
-          <div class="stack-xs">
+          <div class="stack-xs" style="gap:5px;">
             <div class="row-between text-xs">
               <span class="font-bold budget-cat-name" style="flex:1; min-width:0;">${esc(r.name)}</span>
-              <span class="muted tabular" style="flex-shrink:0;">${Math.round(r.pct)}%</span>
+              <span class="tabular font-bold ${isOver ? 'text-error' : 'muted'}" style="flex-shrink:0;">${Math.round(r.pct)}%</span>
             </div>
-            <div class="progress-track progress-track-sm"><div class="progress-fill" style="width:${bW.toFixed(1)}%; background:var(--primary-soft); border:1px solid var(--primary);"></div></div>
-            <div class="progress-track progress-track-sm"><div class="progress-fill" style="width:${aW.toFixed(1)}%; background:${aColor};"></div></div>
+            <div class="progress-track progress-track-sm" style="background:var(--chart-track); height:7px;">
+              <div class="progress-fill" style="width:${bW.toFixed(1)}%; background:var(--chart-budget-bar);"></div>
+            </div>
+            <div class="progress-track progress-track-sm" style="background:var(--chart-track); height:7px;">
+              <div class="progress-fill" style="width:${aW.toFixed(1)}%; background:${aFill};"></div>
+            </div>
           </div>
         `;
       }).join('') + `</div>`;
@@ -1793,15 +1907,18 @@ function jsonOut(obj) {
       const cat = getCategoryById(t.categoryId, t.type);
       const catChip = cat ? `<span class="badge badge-neutral">${esc(cat.name)}</span>` : `<span class="badge badge-warning">Belum Dikategorikan</span>`;
       return `
-        <div class="row-between" style="padding:10px 0; border-bottom:1px solid var(--border);">
-          <div style="min-width:0; flex:1;">
-            <div class="row" style="flex-wrap:wrap;">
-              <span class="font-bold text-sm budget-cat-name">${esc(t.description)}</span>
-              ${t.source === 'myBCA' ? `<span class="badge badge-primary">myBCA</span>` : ''}
-            </div>
-            <div class="row-wrap text-xs muted" style="margin-top:4px;">
-              <span class="tabular">${formatDateID(t.date)}</span>
-              ${catChip}
+        <div class="row-between" style="padding:10px 0; border-bottom:1px solid var(--border); gap:10px;">
+          <div class="row" style="align-items:center; gap:10px; min-width:0; flex:1;">
+            ${renderTxIcon(t, cat)}
+            <div style="min-width:0; flex:1;">
+              <div class="row" style="flex-wrap:wrap;">
+                <span class="font-bold text-sm budget-cat-name">${esc(t.description)}</span>
+                ${t.source === 'myBCA' ? `<span class="badge badge-primary">myBCA</span>` : ''}
+              </div>
+              <div class="row-wrap text-xs muted" style="margin-top:4px;">
+                <span class="tabular">${formatDateID(t.date)}</span>
+                ${catChip}
+              </div>
             </div>
           </div>
           <div class="tabular font-bold text-sm ${t.type === 'income' ? 'text-success' : ''}" style="white-space:nowrap;">
@@ -1813,6 +1930,7 @@ function jsonOut(obj) {
 
     const heroOver = s.remainingBudget < 0;
     const heroPct = s.totalBudget > 0 ? s.budgetUsedPct : (s.totalExpense > 0 ? 100 : 0);
+    const fmtHeroVal = (val) => `<span class="rp-prefix">Rp</span>${Math.round(Math.abs(val || 0)).toLocaleString('id-ID')}`;
 
     return `
       <div class="stack">
@@ -1824,11 +1942,11 @@ function jsonOut(obj) {
           <div class="budget-hero-split">
             <div style="min-width:0;">
               <div class="kpi-label">${heroOver ? 'Budget Terlewat' : 'Sisa Budget'}</div>
-              <div class="budget-hero-val tabular ${heroOver ? 'text-error' : 'text-success'}">${formatRp(heroOver ? Math.abs(s.remainingBudget) : s.remainingBudget)}</div>
+              <div class="budget-hero-val tabular ${heroOver ? 'text-error' : 'text-success'}">${fmtHeroVal(s.remainingBudget)}</div>
             </div>
             <div class="budget-hero-col-right" style="min-width:0;">
               <div class="kpi-label">Total Budget</div>
-              <div class="budget-hero-val tabular">${formatRp(s.totalBudget)}</div>
+              <div class="budget-hero-val tabular">${fmtHeroVal(s.totalBudget)}</div>
             </div>
           </div>
 
@@ -1880,9 +1998,10 @@ function jsonOut(obj) {
             <div class="card card-pad stack-sm">
               <div class="row-between">
                 <h2 class="h2">Grafik Budget vs Realisasi</h2>
-                <div class="row text-xs muted">
-                  <span class="row" style="gap:4px;"><span class="dot" style="background:var(--primary-soft); border:1px solid var(--primary);"></span>Budget</span>
-                  <span class="row" style="gap:4px;"><span class="dot" style="background:var(--primary);"></span>Terpakai</span>
+                <div class="row text-xs muted" style="gap:10px;">
+                  <span class="row" style="gap:5px;"><span class="dot" style="background:var(--chart-budget-dot);"></span>Budget</span>
+                  <span class="row" style="gap:5px;"><span class="dot" style="background:var(--success);"></span>Terpakai</span>
+                  <span class="row" style="gap:5px;"><span class="dot" style="background:var(--error);"></span>Over</span>
                 </div>
               </div>
               ${chartHtml}
@@ -1916,15 +2035,15 @@ function jsonOut(obj) {
       return `
         <div class="surface-subtle budget-cat-card">
           <div class="budget-cat-head">
-            <div class="budget-cat-title-wrap">
-              <span class="dot" style="background:${cat.color};"></span>
+            <div class="budget-cat-title-wrap" style="align-items:center; gap:10px;">
+              ${renderCategoryIcon(cat, 'md')}
               <div style="min-width:0; flex:1;">
                 <div class="font-bold text-sm budget-cat-name">${esc(cat.name)}</div>
                 <div class="text-xs muted">${esc(cat.group || 'Umum')}</div>
               </div>
             </div>
             <div class="row" style="gap:2px; flex-shrink:0;">
-              <button class="btn btn-ghost btn-icon edit-cat-btn" data-cat-id="${esc(cat.id)}" title="Edit nama/kata kunci kategori">
+              <button class="btn btn-ghost btn-icon edit-cat-btn" data-cat-id="${esc(cat.id)}" title="Edit nama/simbol/kata kunci kategori">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
               </button>
               <button class="btn btn-danger-ghost btn-icon delete-cat-btn" data-cat-id="${esc(cat.id)}" title="Hapus kategori">
@@ -1992,33 +2111,39 @@ function jsonOut(obj) {
           <div class="row-between">
             <div>
               <h3 class="h3">Buat Kategori Budget Sendiri</h3>
-              <div class="text-xs muted">Ketik nama kategori &amp; nominal budget langsung di sini (bisa tambah sebanyak yang Anda mau).</div>
+              <div class="text-xs muted">Ketik nama kategori &amp; nominal budget langsung di sini — simbol otomatis menyesuaikan atau pilih sendiri.</div>
             </div>
           </div>
-          <form id="form-quick-add-cat" class="quick-add-grid">
-            <div class="stack-xs">
-              <label for="quick-cat-name" class="text-xs muted font-bold">Nama Kategori</label>
-              <input id="quick-cat-name" type="text" required class="input" placeholder="Misal: Makan, Kos, Bensin, Orang Tua..." />
-            </div>
-            <div class="stack-xs">
-              <label for="quick-cat-group" class="text-xs muted font-bold">Kelompok (Opsional)</label>
-              <select id="quick-cat-group" class="input">
-                <option value="Kebutuhan Pokok">Kebutuhan Pokok</option>
-                <option value="Tagihan Rutin">Tagihan Rutin</option>
-                <option value="Tabungan">Tabungan / Investasi</option>
-                <option value="Gaya Hidup">Gaya Hidup / Hiburan</option>
-                <option value="Keluarga">Keluarga / Sosial</option>
-                <option value="Lainnya">Lainnya</option>
-              </select>
-            </div>
-            <div class="stack-xs">
-              <label for="quick-cat-budget" class="text-xs muted font-bold">Budget Siklus Ini (Rp)</label>
-              <div class="input-prefix-wrap">
-                <span class="input-prefix">Rp</span>
-                <input id="quick-cat-budget" type="text" inputmode="numeric" class="input input-with-prefix tabular" placeholder="0" />
+          <form id="form-quick-add-cat" class="stack-sm">
+            <div class="quick-add-grid">
+              <div class="stack-xs">
+                <label for="quick-cat-name" class="text-xs muted font-bold">Nama Kategori</label>
+                <input id="quick-cat-name" type="text" required class="input" placeholder="Misal: Makan, Kos, Bensin, Orang Tua..." />
               </div>
+              <div class="stack-xs">
+                <label for="quick-cat-group" class="text-xs muted font-bold">Kelompok (Opsional)</label>
+                <select id="quick-cat-group" class="input">
+                  <option value="Kebutuhan Pokok">Kebutuhan Pokok</option>
+                  <option value="Tagihan Rutin">Tagihan Rutin</option>
+                  <option value="Tabungan">Tabungan / Investasi</option>
+                  <option value="Gaya Hidup">Gaya Hidup / Hiburan</option>
+                  <option value="Keluarga">Keluarga / Sosial</option>
+                  <option value="Lainnya">Lainnya</option>
+                </select>
+              </div>
+              <div class="stack-xs">
+                <label for="quick-cat-budget" class="text-xs muted font-bold">Budget Siklus Ini (Rp)</label>
+                <div class="input-prefix-wrap">
+                  <span class="input-prefix">Rp</span>
+                  <input id="quick-cat-budget" type="text" inputmode="numeric" class="input input-with-prefix tabular" placeholder="0" />
+                </div>
+              </div>
+              <button type="submit" class="btn btn-primary" style="height:39px;">+ Tambah</button>
             </div>
-            <button type="submit" class="btn btn-primary" style="height:39px;">+ Tambah</button>
+            <div class="stack-xs">
+              <span class="text-xs muted font-bold">Simbol Kategori (Default: Auto)</span>
+              ${renderIconPicker('', 'quick-cat-icon')}
+            </div>
           </form>
         </div>
 
@@ -2086,20 +2211,26 @@ function jsonOut(obj) {
 
     const rowsHtml = filtered.map(t => {
       const cats = t.type === 'income' ? state.incomeCategories : state.expenseCategories;
+      const cat = getCategoryById(t.categoryId, t.type);
       const needsCat = !t.categoryId;
       return `
         <tr>
           <td class="text-xs muted tabular" style="white-space:nowrap;">${formatDateID(t.date)}</td>
-          <td style="min-width:190px;">
-            <div class="row" style="flex-wrap:wrap;">
-              <span class="font-bold text-sm">${esc(t.description)}</span>
-              ${t.source === 'myBCA' ? `<span class="badge badge-primary">myBCA</span>` : ''}
+          <td style="min-width:210px;">
+            <div class="row" style="align-items:center; gap:9px;">
+              ${renderTxIcon(t, cat)}
+              <div style="min-width:0; flex:1;">
+                <div class="row" style="flex-wrap:wrap;">
+                  <span class="font-bold text-sm">${esc(t.description)}</span>
+                  ${t.source === 'myBCA' ? `<span class="badge badge-primary">myBCA</span>` : ''}
+                </div>
+                ${t.rawDescription && t.rawDescription !== t.description ? `<div class="text-xs muted truncate" style="max-width:240px;" title="${esc(t.rawDescription)}">${esc(t.rawDescription)}</div>` : ''}
+              </div>
             </div>
-            ${t.rawDescription && t.rawDescription !== t.description ? `<div class="text-xs muted truncate" style="max-width:260px;" title="${esc(t.rawDescription)}">${esc(t.rawDescription)}</div>` : ''}
           </td>
           <td style="white-space:nowrap;">
             <span class="badge ${t.type === 'income' ? 'badge-success' : 'badge-error'}">
-              ${t.type === 'income' ? 'Pemasukan (CR)' : 'Pengeluaran (DB)'}
+              ${t.type === 'income' ? 'Pemasukan' : 'Pengeluaran'}
             </span>
           </td>
           <td style="min-width:175px;">
@@ -2772,6 +2903,10 @@ Atau tempel tabel myBCA Web / CSV KlikBCA / e-Statement PDF..."></textarea>
             </select>
           </div>
           <div class="stack-xs">
+            <label class="text-xs muted font-bold">Simbol Kategori</label>
+            ${renderIconPicker(existing.icon || '', 'cat-icon')}
+          </div>
+          <div class="stack-xs">
             <label class="text-xs muted font-bold">Kata Kunci Saran Otomatis myBCA (pisahkan koma)</label>
             <input id="cat-kw" type="text" class="input input-sm" value="${esc((existing.keywords || []).join(', '))}" placeholder="kopi, indomaret, alfamart" />
           </div>
@@ -2782,16 +2917,19 @@ Atau tempel tabel myBCA Web / CSV KlikBCA / e-Statement PDF..."></textarea>
         </form>
       </div>
     `);
+    wireIconPicker(document.getElementById('modal-panel'), 'cat-icon');
     document.getElementById('modal-close-x').addEventListener('click', closeModal);
     document.getElementById('modal-cancel').addEventListener('click', closeModal);
     document.getElementById('form-cat').addEventListener('submit', (e) => {
       e.preventDefault();
       const name = document.getElementById('cat-name').value.trim();
       const group = document.getElementById('cat-group').value;
+      const icon = document.getElementById('cat-icon')?.value || null;
       const keywords = document.getElementById('cat-kw').value.split(',').map(s => s.trim()).filter(Boolean);
       if (!name) return;
       existing.name = name;
       existing.group = group;
+      existing.icon = icon;
       existing.keywords = keywords;
       saveState();
       closeModal();
@@ -2939,10 +3077,13 @@ Atau tempel tabel myBCA Web / CSV KlikBCA / e-Statement PDF..."></textarea>
         quickBudgetEl.value = digits ? Number(digits).toLocaleString('id-ID') : '';
       });
 
+      wireIconPicker(document, 'quick-cat-icon');
+
       document.getElementById('form-quick-add-cat')?.addEventListener('submit', (e) => {
         e.preventDefault();
         const name = document.getElementById('quick-cat-name').value.trim();
         const group = document.getElementById('quick-cat-group').value;
+        const icon = document.getElementById('quick-cat-icon')?.value || null;
         const budgetVal = Number(quickBudgetEl.value.replace(/[^0-9]/g, '')) || 0;
         if (!name) return;
 
@@ -2955,6 +3096,7 @@ Atau tempel tabel myBCA Web / CSV KlikBCA / e-Statement PDF..."></textarea>
           id: newId,
           name,
           group,
+          icon,
           colorIdx: state.expenseCategories.length % CHART_COLORS.length,
           keywords: [name.toLowerCase()]
         });
