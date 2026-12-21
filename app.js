@@ -553,7 +553,7 @@ function jsonOut(obj) {
     const resolved = theme === 'dark' ? 'dark' : 'light';
     document.documentElement.setAttribute('data-theme', resolved);
     const metaTheme = document.getElementById('meta-theme-color');
-    if (metaTheme) metaTheme.setAttribute('content', resolved === 'dark' ? '#151518' : '#ffffff');
+    if (metaTheme) metaTheme.setAttribute('content', resolved === 'dark' ? '#0d1318' : '#fafbfd');
     document.getElementById('icon-theme-sun')?.classList.toggle('hidden', resolved === 'light');
     document.getElementById('icon-theme-moon')?.classList.toggle('hidden', resolved === 'dark');
   }
@@ -1538,10 +1538,19 @@ function jsonOut(obj) {
     const budgetUsedPct = totalBudget > 0 ? (totalExpense / totalBudget) * 100 : 0;
 
     const today = todayISO();
-    let daysRemaining = 0, cycleStatus = 'active';
-    if (today < cycleInfo.start) { cycleStatus = 'upcoming'; daysRemaining = cycleInfo.totalDays; }
-    else if (today > cycleInfo.end) { cycleStatus = 'past'; daysRemaining = 0; }
-    else { cycleStatus = 'active'; daysRemaining = diffDays(today, cycleInfo.end) + 1; }
+    let daysRemaining = 0, cycleStatus = 'active', pacePct = null;
+    if (today < cycleInfo.start) {
+      cycleStatus = 'upcoming';
+      daysRemaining = cycleInfo.totalDays;
+    } else if (today > cycleInfo.end) {
+      cycleStatus = 'past';
+      daysRemaining = 0;
+    } else {
+      cycleStatus = 'active';
+      daysRemaining = diffDays(today, cycleInfo.end) + 1;
+      const daysElapsed = Math.max(1, diffDays(cycleInfo.start, today) + 1);
+      pacePct = cycleInfo.totalDays > 0 ? Math.min(100, Math.max(0, (daysElapsed / cycleInfo.totalDays) * 100)) : null;
+    }
 
     const dailySafeSpend = daysRemaining > 0 && remainingBudget > 0 ? remainingBudget / daysRemaining : 0;
 
@@ -1563,8 +1572,29 @@ function jsonOut(obj) {
       remainingBudget, budgetUsedPct,
       uncatExpense, uncatExpenseCount, uncatIncomeCount,
       uncatTotalCount: uncatExpenseCount + uncatIncomeCount,
-      daysRemaining, cycleStatus, dailySafeSpend, categoryRows
+      daysRemaining, cycleStatus, pacePct, dailySafeSpend, categoryRows
     };
+  }
+
+  function renderPaceBar(pctSpent, pacePct, opts = {}) {
+    const large = !!opts.large;
+    const isOver = opts.isOver !== undefined ? !!opts.isOver : pctSpent > 100;
+    const fillPct = Math.min(100, Math.max(0, Number(pctSpent) || 0));
+    const pctLabel = `${Math.round(Number(pctSpent) || 0)}%`;
+    const markerHtml = pacePct !== null && pacePct !== undefined
+      ? `<span class="pace-marker" style="left:${pacePct.toFixed(2)}%;" title="Hari ini (${Math.round(pacePct)}% siklus)" aria-hidden="true"></span>`
+      : '';
+    return `
+      <div class="pace-bar-row">
+        <div class="pace-track ${large ? 'pace-track-lg' : ''}" role="progressbar" aria-valuenow="${Math.round(fillPct)}" aria-valuemin="0" aria-valuemax="100">
+          <div class="pace-track-inner">
+            <div class="pace-fill ${isOver ? 'pace-fill-over' : ''}" style="width:${fillPct.toFixed(1)}%;"></div>
+          </div>
+          ${markerHtml}
+        </div>
+        <span class="pace-pct tabular ${isOver ? 'text-error' : ''}">${pctLabel}</span>
+      </div>
+    `;
   }
 
   // =========================================================================
@@ -1700,27 +1730,25 @@ function jsonOut(obj) {
     const catCardsHtml = s.categoryRows
       .filter(r => r.budget > 0 || r.actual > 0)
       .map(r => {
-        const barPct = Math.min(100, Math.round(r.pct));
         const isOver = r.remaining < 0;
         const isWarn = !isOver && r.pct >= 80;
-        const barColor = isOver ? 'var(--error)' : (isWarn ? 'var(--warning)' : r.color);
         const statusBadge = isOver
-          ? `<span class="badge badge-error">Over ${formatRp(Math.abs(r.remaining))}</span>`
+          ? `<span class="badge badge-error">Terlewat ${formatRp(Math.abs(r.remaining))}</span>`
           : isWarn
             ? `<span class="badge badge-warning">Sisa ${formatRp(r.remaining)}</span>`
             : `<span class="badge badge-success">Sisa ${formatRp(r.remaining)}</span>`;
         return `
           <div class="surface-subtle" style="padding:12px 14px;">
-            <div class="row-between" style="align-items:flex-start; margin-bottom:8px;">
+            <div class="row-between" style="align-items:flex-start; margin-bottom:9px;">
               <div class="row" style="align-items:flex-start; min-width:0; flex:1;">
                 <span class="dot" style="background:${r.color}; margin-top:6px;"></span>
                 <span class="font-bold text-sm budget-cat-name">${esc(r.name)}</span>
               </div>
               ${statusBadge}
             </div>
-            <div class="progress-track"><div class="progress-fill" style="width:${barPct}%; background:${barColor};"></div></div>
-            <div class="row-between text-xs muted tabular" style="margin-top:7px;">
-              <span>Terpakai: <strong style="color:var(--text);">${formatRp(r.actual)}</strong> (${Math.round(r.pct)}%)</span>
+            ${renderPaceBar(r.pct, s.pacePct, { isOver })}
+            <div class="row-between text-xs muted tabular" style="margin-top:8px;">
+              <span>Terpakai: <strong style="color:var(--text);">${formatRp(r.actual)}</strong></span>
               <span>Budget: <strong style="color:var(--text);">${formatRp(r.budget)}</strong></span>
             </div>
           </div>
@@ -1783,35 +1811,48 @@ function jsonOut(obj) {
       `;
     }).join('');
 
+    const heroOver = s.remainingBudget < 0;
+    const heroPct = s.totalBudget > 0 ? s.budgetUsedPct : (s.totalExpense > 0 ? 100 : 0);
+
     return `
       <div class="stack">
         ${welcomeCard}
         ${uncatAlert}
 
-        <div class="kpi-grid">
-          <div class="card card-pad">
-            <div class="kpi-label">Total Budget Siklus Ini</div>
-            <div class="kpi-value tabular">${formatRp(s.totalBudget)}</div>
-            <div class="kpi-sub tabular">Target Gaji/Masuk: ${formatRp(s.budgetObj.incomeTarget || 0)}</div>
-          </div>
-          <div class="card card-pad">
-            <div class="row-between">
-              <span class="kpi-label">Realisasi Pengeluaran</span>
-              <span class="text-xs font-bold tabular" style="color:${statusColor};">${s.budgetUsedPct.toFixed(1)}%</span>
+        <!-- Hero Budget Summary Card with Today Pace Marker -->
+        <div class="budget-hero-card">
+          <div class="budget-hero-split">
+            <div style="min-width:0;">
+              <div class="kpi-label">${heroOver ? 'Budget Terlewat' : 'Sisa Budget'}</div>
+              <div class="budget-hero-val tabular ${heroOver ? 'text-error' : 'text-success'}">${formatRp(heroOver ? Math.abs(s.remainingBudget) : s.remainingBudget)}</div>
             </div>
-            <div class="kpi-value tabular">${formatRp(s.totalExpense)}</div>
-            <div class="progress-track progress-track-sm" style="margin-top:6px;">
-              <div class="progress-fill" style="width:${pctClamped}%; background:${statusColor};"></div>
+            <div class="budget-hero-col-right" style="min-width:0;">
+              <div class="kpi-label">Total Budget</div>
+              <div class="budget-hero-val tabular">${formatRp(s.totalBudget)}</div>
             </div>
           </div>
-          <div class="card card-pad">
-            <div class="kpi-label">Sisa Budget Periode Ini</div>
-            <div class="kpi-value tabular ${s.remainingBudget < 0 ? 'text-error' : 'text-success'}">${formatRp(s.remainingBudget)}</div>
-            <div class="kpi-sub tabular">
+
+          ${renderPaceBar(heroPct, s.pacePct, { large: true, isOver: heroOver })}
+
+          <div class="row-between text-xs muted" style="gap:8px;">
+            <span class="tabular">
               ${s.cycleStatus === 'active'
-                ? `Batas aman: <strong style="color:var(--text);">${formatRp(s.dailySafeSpend)}/hari</strong> (${s.daysRemaining} hr)`
-                : (s.remainingBudget >= 0 ? 'Dalam batas anggaran' : 'Melebihi anggaran')}
-            </div>
+                ? `Jatah harian <strong style="color:var(--text);">${formatRp(s.dailySafeSpend)}</strong>`
+                : `Target gaji <strong style="color:var(--text);">${formatRp(s.budgetObj.incomeTarget || 0)}</strong>`}
+            </span>
+            <span class="tabular">
+              ${s.cycleStatus === 'active'
+                ? `Reset <strong style="color:var(--text);">${s.daysRemaining} hari lagi</strong> · Garis = Hari ini`
+                : (s.cycleStatus === 'past' ? 'Siklus selesai' : 'Siklus mendatang')}
+            </span>
+          </div>
+        </div>
+
+        <div class="two-col">
+          <div class="card card-pad">
+            <div class="kpi-label">Realisasi Pengeluaran</div>
+            <div class="kpi-value tabular">${formatRp(s.totalExpense)}</div>
+            <div class="kpi-sub tabular">Target Gaji/Masuk: ${formatRp(s.budgetObj.incomeTarget || 0)}</div>
           </div>
           <div class="card card-pad">
             <div class="kpi-label">Pemasukan Tercatat</div>
@@ -1891,10 +1932,11 @@ function jsonOut(obj) {
               </button>
             </div>
           </div>
+          ${(cat.budget > 0 || cat.actual > 0) ? renderPaceBar(cat.pct, s.pacePct, { isOver: cat.remaining < 0 }) : ''}
           <div class="budget-cat-foot">
             <div class="row-wrap text-xs muted tabular" style="gap:6px;">
               <span>Terpakai: <strong style="color:var(--text);">${formatRp(cat.actual)}</strong></span>
-              <span class="badge badge-neutral">${sharePct}%</span>
+              <span class="badge ${cat.remaining < 0 ? 'badge-error' : 'badge-neutral'}">${cat.remaining < 0 ? `Terlewat ${formatRp(Math.abs(cat.remaining))}` : `${sharePct}%`}</span>
             </div>
             <div class="input-prefix-wrap budget-cat-input-wrap">
               <span class="input-prefix">Rp</span>
@@ -3335,6 +3377,69 @@ Atau tempel tabel myBCA Web / CSV KlikBCA / e-Statement PDF..."></textarea>
   document.getElementById('btn-toggle-theme').addEventListener('click', toggleTheme);
   document.getElementById('btn-sync-header')?.addEventListener('click', () => smartSyncWithCloud(false));
 
+  function startDockChatTypewriter() {
+    const inp = document.getElementById('dock-chat-input');
+    if (!inp) return;
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      inp.setAttribute('placeholder', 'Tambah transaksi...');
+      return;
+    }
+    const phrases = [
+      'Tambah transaksi',
+      'gajian 9,6juta',
+      'beli kopi 50rb',
+      'kemarin bensin 50k',
+      'sisa budget'
+    ];
+    let pIdx = 0;
+    let cIdx = 0;
+    let deleting = false;
+    let timer = null;
+
+    function tick() {
+      if (document.activeElement === inp || inp.value) {
+        inp.setAttribute('placeholder', 'Tambah transaksi...');
+        timer = setTimeout(tick, 400);
+        return;
+      }
+      const phrase = phrases[pIdx];
+      inp.setAttribute('placeholder', phrase.slice(0, cIdx) || ' ');
+
+      if (!deleting) {
+        if (cIdx < phrase.length) {
+          cIdx++;
+          timer = setTimeout(tick, 62);
+        } else {
+          deleting = true;
+          timer = setTimeout(tick, 1600);
+        }
+      } else {
+        if (cIdx > 0) {
+          cIdx--;
+          timer = setTimeout(tick, 28);
+        } else {
+          deleting = false;
+          pIdx = (pIdx + 1) % phrases.length;
+          timer = setTimeout(tick, 380);
+        }
+      }
+    }
+
+    inp.addEventListener('focus', () => {
+      if (!inp.value) inp.setAttribute('placeholder', 'Tambah transaksi...');
+    });
+    inp.addEventListener('blur', () => {
+      if (!inp.value) {
+        cIdx = 0;
+        deleting = false;
+        clearTimeout(timer);
+        timer = setTimeout(tick, 300);
+      }
+    });
+
+    tick();
+  }
+
   initTheme();
   loadSyncConfig();
   loadState();
@@ -3343,6 +3448,7 @@ Atau tempel tabel myBCA Web / CSV KlikBCA / e-Statement PDF..."></textarea>
   scheduleYear = initialCycle.year;
   registerPWA();
   renderAll();
+  startDockChatTypewriter();
 
   // Auto-pull latest data on boot if Cloud Sync is configured & online
   if (syncConfig.url && syncConfig.pin && syncConfig.autoSync && navigator.onLine) {

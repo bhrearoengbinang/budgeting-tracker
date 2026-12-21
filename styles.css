@@ -1,66 +1,98 @@
-/* GajianFlow PWA v3 — Quiet Minimalist Finance Design System (Offline Standalone) */
+/* GajianFlow PWA v9 — Cloud & Eucalyptus Lite Finance Design System (Offline Standalone) */
 :root {
   color-scheme: light;
-  --bg: #f6f6f3;
+  --bg: #fafbfd;
   --surface: #ffffff;
-  --surface-subtle: #f0efea;
-  --surface-glass: rgba(255, 255, 255, 0.88);
-  --border: #e6e4de;
-  --border-strong: #d4d1c9;
-  --text: #18181b;
-  --text-muted: #71717a;
-  --placeholder: #a1a1aa;
-  --primary: #18181b;
-  --primary-hover: #27272a;
-  --primary-fg: #fafafa;
-  --primary-soft: rgba(24, 24, 27, 0.06);
-  --success: #166534;
-  --success-soft: rgba(22, 101, 52, 0.09);
-  --warning: #92400e;
-  --warning-soft: rgba(146, 64, 14, 0.10);
-  --error: #991b1b;
-  --error-soft: rgba(153, 27, 27, 0.09);
-  --shadow-sm: 0 1px 2px rgba(24, 24, 27, 0.04);
-  --shadow-lg: 0 16px 40px rgba(24, 24, 27, 0.12);
-  --chart-1: #3f3f46;
-  --chart-2: #4a6b5d;
-  --chart-3: #5b7083;
-  --chart-4: #8a7356;
-  --chart-5: #6e6277;
-  --chart-6: #8f5b4a;
-  --radius: 14px;
+  --surface-subtle: #f1f5f7;
+  --surface-glass: rgba(250, 251, 253, 0.90);
+  --border: #e2e8ee;
+  --border-strong: #cfd8e0;
+  --text: #131c24;
+  --text-muted: #60707e;
+  --placeholder: #8e9da9;
+  --primary: #16242c;
+  --primary-hover: #223540;
+  --primary-fg: #ffffff;
+  --primary-soft: rgba(22, 36, 44, 0.08);
+  --success: #357a60;
+  --success-soft: rgba(53, 122, 96, 0.11);
+  --warning: #c47b2b;
+  --warning-soft: rgba(196, 123, 43, 0.12);
+  --error: #c45348;
+  --error-soft: rgba(196, 83, 72, 0.11);
+  --hero-bg: linear-gradient(135deg, #edf7f4 0%, #ffffff 68%);
+  --hero-border: #d4eae3;
+  --pace-track: #e2e8ee;
+  --pace-fill-safe: linear-gradient(90deg, #5ba890 0%, #3e8b78 100%);
+  --pace-fill-over: linear-gradient(90deg, #d98b4c 0%, #c45348 100%);
+  --pace-marker: #131c24;
+  --pace-marker-ring: #ffffff;
+  /* Inverted-contrast Chat Bar (Dark capsule in Light mode) */
+  --chat-pill-bg: #16242c;
+  --chat-pill-border: #16242c;
+  --chat-pill-fg: #ffffff;
+  --chat-pill-ph: rgba(255, 255, 255, 0.66);
+  --chat-pill-btn-bg: rgba(255, 255, 255, 0.13);
+  --chat-pill-btn-hover: rgba(255, 255, 255, 0.22);
+  --chat-pill-send-bg: #ffffff;
+  --chat-pill-send-fg: #16242c;
+  --shadow-sm: 0 1px 2px rgba(19, 28, 36, 0.04);
+  --shadow-lg: 0 16px 40px rgba(19, 28, 36, 0.12);
+  --chart-1: #356384;
+  --chart-2: #357a60;
+  --chart-3: #5b7b8c;
+  --chart-4: #b87e3c;
+  --chart-5: #77648f;
+  --chart-6: #c45348;
+  --radius: 16px;
   --radius-sm: 10px;
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0d0d0f;
-  --surface: #151518;
-  --surface-subtle: #1d1d22;
-  --surface-glass: rgba(21, 21, 24, 0.88);
-  --border: #25252b;
-  --border-strong: #36363f;
-  --text: #f4f4f5;
-  --text-muted: #9a9aa6;
-  --placeholder: #656572;
-  --primary: #f4f4f5;
-  --primary-hover: #e4e4e7;
-  --primary-fg: #0d0d0f;
-  --primary-soft: rgba(244, 244, 245, 0.09);
-  --success: #4ade80;
-  --success-soft: rgba(74, 222, 128, 0.12);
-  --warning: #fbbf24;
-  --warning-soft: rgba(251, 191, 36, 0.12);
-  --error: #f87171;
-  --error-soft: rgba(248, 113, 113, 0.12);
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
-  --shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.52);
-  --chart-1: #a1a1aa;
-  --chart-2: #6ea88f;
-  --chart-3: #7d98b3;
-  --chart-4: #b59b78;
-  --chart-5: #9d8ca8;
-  --chart-6: #b8816e;
+  --bg: #0d1318;
+  --surface: #141d24;
+  --surface-subtle: #1b2730;
+  --surface-glass: rgba(13, 19, 24, 0.90);
+  --border: #23323e;
+  --border-strong: #314453;
+  --text: #eef3f7;
+  --text-muted: #8da0b0;
+  --placeholder: #5e7282;
+  --primary: #eef3f7;
+  --primary-hover: #dce6ee;
+  --primary-fg: #0d1318;
+  --primary-soft: rgba(238, 243, 247, 0.10);
+  --success: #5ec29b;
+  --success-soft: rgba(94, 194, 155, 0.14);
+  --warning: #e5a153;
+  --warning-soft: rgba(229, 161, 83, 0.16);
+  --error: #e37a70;
+  --error-soft: rgba(227, 122, 112, 0.15);
+  --hero-bg: linear-gradient(135deg, #132825 0%, #141d24 68%);
+  --hero-border: #213f3a;
+  --pace-track: #253542;
+  --pace-fill-safe: linear-gradient(90deg, #59b396 0%, #3e947d 100%);
+  --pace-fill-over: linear-gradient(90deg, #e09352 0%, #df6458 100%);
+  --pace-marker: #eef3f7;
+  --pace-marker-ring: #141d24;
+  /* Inverted-contrast Chat Bar (Light capsule in Dark mode) */
+  --chat-pill-bg: #eef3f7;
+  --chat-pill-border: #eef3f7;
+  --chat-pill-fg: #0d1318;
+  --chat-pill-ph: rgba(13, 19, 24, 0.56);
+  --chat-pill-btn-bg: rgba(13, 19, 24, 0.09);
+  --chat-pill-btn-hover: rgba(13, 19, 24, 0.16);
+  --chat-pill-send-bg: #16242c;
+  --chat-pill-send-fg: #ffffff;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.54);
+  --chart-1: #7cb3d9;
+  --chart-2: #5ec29b;
+  --chart-3: #83a8bd;
+  --chart-4: #dfa460;
+  --chart-5: #ab95c7;
+  --chart-6: #e37a70;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -823,6 +855,95 @@ tbody tr:hover { background: var(--surface-subtle); }
   }
 }
 
+/* Budget Hero Summary Card & Today Pace Marker Progress Bar */
+.budget-hero-card {
+  background: var(--hero-bg);
+  border: 1px solid var(--hero-border);
+  border-radius: 18px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  box-shadow: var(--shadow-sm);
+}
+.budget-hero-split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  align-items: start;
+}
+.budget-hero-col-right {
+  border-left: 1px solid var(--border);
+  padding-left: 14px;
+}
+.budget-hero-val {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+  margin-top: 3px;
+  word-break: break-word;
+}
+@media (max-width: 420px) {
+  .budget-hero-val {
+    font-size: 17px;
+  }
+}
+.pace-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.pace-track {
+  position: relative;
+  flex: 1;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--pace-track);
+  overflow: visible;
+}
+.pace-track-lg {
+  height: 11px;
+}
+.pace-track-inner {
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  overflow: hidden;
+}
+.pace-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--pace-fill-safe);
+  transition: width 260ms ease;
+}
+.pace-fill-over {
+  background: var(--pace-fill-over);
+}
+.pace-marker {
+  position: absolute;
+  top: 50%;
+  width: 3px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--pace-marker);
+  box-shadow: 0 0 0 2px var(--pace-marker-ring);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 2;
+}
+.pace-track-lg .pace-marker {
+  height: 20px;
+}
+.pace-pct {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-muted);
+  min-width: 34px;
+  text-align: right;
+  flex-shrink: 0;
+}
+
 /* Persistent Floating Chat Dock (above taskbar on mobile, pinned bottom on desktop) */
 .chat-dock {
   pointer-events: auto;
@@ -882,12 +1003,48 @@ tbody tr:hover { background: var(--surface-subtle); }
   border-radius: 999px;
   padding: 4px 5px 4px 8px;
   box-shadow: var(--shadow-sm);
-  transition: border-color 140ms ease, box-shadow 140ms ease;
+  transition: border-color 140ms ease, box-shadow 140ms ease, background-color 180ms ease;
 }
 .quick-chat-bar:focus-within {
   border-color: var(--primary);
   box-shadow: 0 0 0 3px var(--primary-soft);
 }
+/* Inverted-contrast styling specifically for the sticky bottom chat dock */
+.chat-dock .quick-chat-bar {
+  background: var(--chat-pill-bg);
+  border-color: var(--chat-pill-border);
+  box-shadow: var(--shadow-lg);
+  padding: 5px 6px 5px 7px;
+}
+.chat-dock .quick-chat-bar:focus-within {
+  border-color: var(--chat-pill-border);
+  box-shadow: 0 0 0 3px var(--primary-soft), var(--shadow-lg);
+}
+.chat-dock .quick-chat-input {
+  color: var(--chat-pill-fg);
+}
+.chat-dock .quick-chat-input::placeholder {
+  color: var(--chat-pill-ph);
+  opacity: 1;
+}
+.chat-dock .chat-history-btn {
+  background: var(--chat-pill-btn-bg);
+  color: var(--chat-pill-fg);
+}
+.chat-dock .chat-history-btn:hover {
+  background: var(--chat-pill-btn-hover);
+  color: var(--chat-pill-fg);
+}
+.chat-dock .chat-send-btn {
+  background: var(--chat-pill-send-bg);
+  color: var(--chat-pill-send-fg);
+  border-color: transparent;
+}
+.chat-dock .chat-send-btn:hover {
+  opacity: 0.9;
+  background: var(--chat-pill-send-bg);
+}
+
 .chat-history-btn {
   width: 32px;
   height: 32px;
