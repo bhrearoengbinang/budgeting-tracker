@@ -356,6 +356,7 @@ function jsonOut(obj) {
       customHolidays: {},
       expenseCategories: [], // 100% milik user — tidak dipaksa kategori bawaan!
       incomeCategories: JSON.parse(JSON.stringify(DEFAULT_INCOME_CATEGORIES)),
+      descriptionRules: [],
       cycleBudgets: {},
       transactions: []
     };
@@ -388,6 +389,7 @@ function jsonOut(obj) {
         state = {
           ...createEmptyState(),
           ...parsed,
+          descriptionRules: Array.isArray(parsed.descriptionRules) ? parsed.descriptionRules : [],
           settings: { includeCutiBersama: false, ...(parsed.settings || {}) }
         };
         return;
@@ -793,18 +795,69 @@ function jsonOut(obj) {
     return cleaned.length >= 2 ? cleaned : s;
   }
 
+  function normalizeRuleText(s) {
+    return String(s || '')
+      .toLowerCase()
+      .replace(/\s*&\s*/g, ' and ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function applyDescriptionRules(desc, rawDesc = '') {
+    const rules = (state && Array.isArray(state.descriptionRules)) ? state.descriptionRules : [];
+    if (!rules.length) return desc;
+    const hayDesc = normalizeRuleText(desc);
+    const hayRaw = normalizeRuleText(rawDesc);
+    const sorted = [...rules]
+      .filter(r => r && r.match && r.label)
+      .sort((a, b) => b.match.length - a.match.length);
+    for (const r of sorted) {
+      const needle = normalizeRuleText(r.match);
+      if (needle && (hayDesc.includes(needle) || (hayRaw && hayRaw.includes(needle)))) {
+        return r.label.trim();
+      }
+    }
+    return desc;
+  }
+
+  function reapplyDescriptionRulesToTransactions() {
+    let updated = 0;
+    for (const t of (state.transactions || [])) {
+      const next = applyDescriptionRules(t.description || '', t.rawDescription || '');
+      if (next && next !== t.description) {
+        if (!t.rawDescription) t.rawDescription = t.description;
+        t.description = next;
+        updated++;
+      }
+    }
+    for (const r of (importStaging || [])) {
+      const next = applyDescriptionRules(r.description || '', r.rawDescription || '');
+      if (next && next !== r.description) {
+        r.description = next;
+        if (!r.categoryId) {
+          const sugg = suggestCategory((r.rawDescription || '') + ' ' + next, r.type);
+          if (sugg) { r.categoryId = sugg; r.suggestedCategoryId = sugg; r.autoCategorized = true; }
+        }
+        updated++;
+      }
+    }
+    return updated;
+  }
+
   function cleanupImportedMyBCADescriptions() {
     if (!state || !Array.isArray(state.transactions)) return false;
     let changed = false;
     const rawMessRegex = /(TOPUPO?\d+|FTFVA|FTSCY|TGL\s*:|QR\s+\d+\s+0+\.00|\b\d{8,}\b)/i;
     for (const t of state.transactions) {
-      if (t.source === 'myBCA' && rawMessRegex.test(t.description || '')) {
-        const better = cleanBCADescription(t.description);
-        if (better && better !== t.description) {
-          if (!t.rawDescription) t.rawDescription = t.description;
-          t.description = better;
-          changed = true;
-        }
+      let next = t.description || '';
+      if (t.source === 'myBCA' && rawMessRegex.test(next)) {
+        next = cleanBCADescription(next) || next;
+      }
+      next = applyDescriptionRules(next, t.rawDescription || t.description || '');
+      if (next && next !== t.description) {
+        if (!t.rawDescription) t.rawDescription = t.description;
+        t.description = next;
+        changed = true;
       }
     }
     return changed;
@@ -1135,7 +1188,7 @@ function jsonOut(obj) {
 
     const staged = [];
     results.forEach((r, idx) => {
-      const cleanDesc = cleanBCADescription(r.rawDesc);
+      const cleanDesc = applyDescriptionRules(cleanBCADescription(r.rawDesc), r.rawDesc);
       const fp = makeFingerprint(r.date, r.type, r.amount, r.rawDesc);
       // Skip exact overlap across multiple scrolling screenshots in the same batch
       if (seenInBatch.has(fp)) return;
@@ -1482,6 +1535,242 @@ function jsonOut(obj) {
     return { rows: [], format: 'Screenshot OCR', periodHint: '', yearUsed: defaultYear };
   }
 
+  // =========================================================================
+  // 6B. CROSS-CHECK ITEM TOKOPEDIA & SHOPEE (SCREENSHOT HP + COPY-PASTE PC)
+  // =========================================================================
+  function parseMarketplaceDateFromLine(line, fallbackYear = new Date().getFullYear()) {
+    const s = String(line || '');
+    // Tokopedia invoice format embeds exact YYYYMMDD: INV/20261220/MPL/...
+    const inv = s.match(/INV\/(20\d{2})(\d{2})(\d{2})\b/i);
+    if (inv) return toISO(Number(inv[1]), Number(inv[2]), Number(inv[3]));
+    // Indonesian/English dates like "20 Des 2026" or "20 Dec 2026"
+    const mMap = { jan:1, feb:2, mar:3, apr:4, mei:5, may:5, jun:6, jul:7, agu:8, ags:8, aug:8, sep:9, okt:10, oct:10, nov:11, des:12, dec:12 };
+    const dm = s.match(/\b(\d{1,2})\s+(jan|feb|mar|apr|mei|may|jun|jul|agu|ags|aug|sep|okt|oct|nov|des|dec)[a-z]*\s*(20\d{2})?\b/i);
+    if (dm) {
+      const m = mMap[dm[2].toLowerCase().slice(0, 3)];
+      if (m) return toISO(dm[3] ? Number(dm[3]) : fallbackYear, m, Number(dm[1]));
+    }
+    const dmy = s.match(/\b(\d{1,2})[\/\-](\d{1,2})[\/\-](20\d{2})\b/);
+    if (dmy) return toISO(Number(dmy[3]), Number(dmy[2]), Number(dmy[1]));
+    return null;
+  }
+
+  function parseMarketplaceRp(text) {
+    const m = String(text || '').match(/Rp\.?\s*([0-9][0-9.,]*)/i);
+    if (!m) return NaN;
+    const raw = m[1].replace(/,00$/, '').replace(/\.00$/, '').replace(/[.,]/g, '');
+    const n = Number(raw);
+    return (!isNaN(n) && n >= 100) ? n : NaN;
+  }
+
+  function trimProductTitle(title, maxLen = 58) {
+    const s = String(title || '').replace(/\s+/g, ' ').trim();
+    if (s.length <= maxLen) return s;
+    const cut = s.slice(0, maxLen);
+    const lastSp = cut.lastIndexOf(' ');
+    return (lastSp > 24 ? cut.slice(0, lastSp) : cut).trim() + '…';
+  }
+
+  function parseMarketplaceOrdersText(rawText, fallbackYear = new Date().getFullYear()) {
+    const lines = String(rawText || '')
+      .replace(/\r/g, '\n')
+      .split('\n')
+      .map(l => l.replace(/\s+/g, ' ').trim())
+      .filter(Boolean);
+
+    const fullLower = lines.join('\n').toLowerCase();
+    const globalPlatform = /total pesanan|pesanan saya|kunjungi toko|hubungi penjual|shopee/i.test(fullLower) && !/total belanja|tokopedia/i.test(fullLower)
+      ? 'Shopee'
+      : (/total belanja|tokopedia|inv\/20\d{6}/i.test(fullLower) ? 'Tokopedia' : '');
+
+    // Locate each order's Total anchor ("Total Belanja", "Total Pesanan", "Total Bayar", "Total Pembayaran")
+    const anchors = [];
+    for (let i = 0; i < lines.length; i++) {
+      const l = lines[i];
+      if (/^(?:total\s+(?:belanja|pesanan|bayar|pembayaran|harga)\b|jumlah\s+bayar\b)/i.test(l) ||
+          /total\s+(?:belanja|pesanan|bayar|pembayaran)\s*:?\s*rp/i.test(l)) {
+        let amt = parseMarketplaceRp(l);
+        let consumedNext = false;
+        if (isNaN(amt) && i + 1 < lines.length) {
+          amt = parseMarketplaceRp(lines[i + 1]);
+          if (!isNaN(amt)) consumedNext = true;
+        }
+        if (!isNaN(amt) && amt >= 100) {
+          anchors.push({ idx: i, endIdx: consumedNext ? i + 1 : i, amount: amt });
+        }
+      }
+    }
+
+    const noiseRe = /^(?:belanja|selesai|dibatalkan|dikirim|dikemas|sedang dikirim|menunggu|tiba di tujuan|pesanan selesai|ulas|beri penilaian|nilai|beli lagi|lihat detail(?: transaksi)?|detail transaksi|hubungi penjual|chat(?: sekarang)?|kunjungi toko|lacak|ajukan pengembalian|perpanjang garansi|rincian|variasi\s*:|warna\s*:|ukuran\s*:|catatan\s*:|total\s+|subtotal|ongkir|ongkos kirim|biaya |diskon|voucher|mall|star\+?|power merchant|official store|pro|cod|bebas ongkir|gratis ongkir|semua|berlangsung|berhasil|tidak berhasil|cari transaksi|daftar transaksi|pesanan saya|\d+\s*(?:barang|produk|item)\s*x\s*rp|x\s*\d+|\d+\s*produk|rp\.?\s*[\d.,]+|inv\/)/i;
+
+    const orders = [];
+    const seen = new Set();
+
+    anchors.forEach((anc, aIdx) => {
+      const prevEnd = aIdx > 0 ? anchors[aIdx - 1].endIdx + 1 : 0;
+      const start = Math.max(prevEnd, anc.idx - 16);
+      const block = lines.slice(start, anc.idx);
+      const blockText = block.join('\n') + '\n' + lines[anc.idx];
+
+      // Skip cancelled orders
+      if (/\b(?:dibatalkan|batal|gagal)\b/i.test(blockText)) return;
+
+      const platform = /total pesanan|variasi:|hubungi penjual|kunjungi toko|shopee/i.test(blockText)
+        ? 'Shopee'
+        : (/total belanja|inv\/|tokopedia|barang\s*x\s*rp/i.test(blockText) ? 'Tokopedia' : (globalPlatform || 'Marketplace'));
+
+      let date = null;
+      let extraItems = '';
+      const titleCandidates = [];
+
+      for (const bl of block) {
+        if (!date) {
+          const d = parseMarketplaceDateFromLine(bl, fallbackYear);
+          if (d) date = d;
+        }
+        const extraM = bl.match(/\+(\d+)\s*produk\s*lain/i);
+        if (extraM) { extraItems = ` (+${extraM[1]} item)`; continue; }
+        if (noiseRe.test(bl)) continue;
+        if (/^rp\.?\s*[\d.,]+$/i.test(bl)) continue;
+        if (parseMarketplaceDateFromLine(bl, fallbackYear) && bl.length < 34) continue;
+        // Strip leading/trailing UI badges from same line if OCR merged them
+        let cleaned = bl
+          .replace(/^(?:mall|star\+?|official store|power merchant)\s*[|·\-:]?\s*/i, '')
+          .replace(/\b(?:chat|kunjungi toko|selesai|beli lagi|ulas|lihat detail)\b/gi, '')
+          .replace(/\s+/g, ' ')
+          .trim();
+        if (cleaned.length >= 4 && /[a-zA-Z]{3,}/.test(cleaned)) {
+          titleCandidates.push(cleaned);
+        }
+      }
+
+      // Usually seller name is short and sits first; product title sits closer to the price/qty and is longer
+      let bestTitle = '';
+      if (titleCandidates.length === 1) {
+        bestTitle = titleCandidates[0];
+      } else if (titleCandidates.length > 1) {
+        // Drop first candidate if it looks like a short shop name and a longer product line follows
+        const body = titleCandidates.slice(1);
+        bestTitle = body.sort((a, b) => b.length - a.length)[0] || titleCandidates[0];
+      }
+      if (!bestTitle) return;
+
+      const title = trimProductTitle(bestTitle) + extraItems;
+      const key = `${platform}|${date || ''}|${anc.amount}|${title.toLowerCase()}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+
+      orders.push({ platform, date, amount: anc.amount, title });
+    });
+
+    return orders;
+  }
+
+  async function scanMarketplaceScreenshots(files, defaultYear, onProgress) {
+    const fileList = Array.from(files || []).filter(f => /^image\//i.test(f.type) || /\.(jpe?g|png|webp)$/i.test(f.name));
+    if (!fileList.length) throw new Error('Pilih minimal 1 file screenshot (.JPG / .PNG).');
+
+    onProgress('Memuat mesin OCR lokal (Tesseract.js)...', 10);
+    const Tesseract = await ensureTesseractLoaded();
+    onProgress('Menyiapkan pembaca teks...', 20);
+    const worker = await Tesseract.createWorker('eng', 1);
+    const chunks = [];
+    try {
+      await worker.setParameters({ tessedit_pageseg_mode: '6' });
+      for (let i = 0; i < fileList.length; i++) {
+        const file = fileList[i];
+        onProgress(`Membaca screenshot ${i + 1}/${fileList.length}: ${file.name}...`, 25 + Math.round((i / fileList.length) * 68));
+        const img = await loadImageFromFile(file);
+        const w = img.naturalWidth || img.width;
+        const h = img.naturalHeight || img.height;
+        const origCanvas = document.createElement('canvas');
+        origCanvas.width = w;
+        origCanvas.height = h;
+        const ctx = origCanvas.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(img, 0, 0, w, h);
+        const sample = ctx.getImageData(Math.floor(w * 0.2), Math.floor(h * 0.4), Math.floor(w * 0.6), Math.floor(h * 0.25)).data;
+        let lum = 0, cnt = 0;
+        for (let p = 0; p < sample.length; p += 16) { lum += (sample[p] + sample[p + 1] + sample[p + 2]) / 3; cnt++; }
+        const isDark = cnt > 0 && (lum / cnt) < 110;
+        const scale = w < 900 ? 1.8 : 1.3;
+        const pre = buildPreprocessedCanvas(origCanvas, 0, 0, w, h, scale, 'right', isDark);
+        const res = await worker.recognize(pre);
+        if (res?.data?.text) chunks.push(res.data.text);
+      }
+    } finally {
+      await worker.terminate();
+    }
+    onProgress('Mencocokkan item dengan mutasi...', 96);
+    return parseMarketplaceOrdersText(chunks.join('\n'), defaultYear);
+  }
+
+  function daysBetweenISO(a, b) {
+    if (!a || !b) return 999;
+    const pa = parseISO(a), pb = parseISO(b);
+    const da = Date.UTC(pa.y, pa.m - 1, pa.d);
+    const db = Date.UTC(pb.y, pb.m - 1, pb.d);
+    return Math.round((da - db) / 86400000);
+  }
+
+  function matchMarketplaceOrdersToTransactions(orders) {
+    const mpTxs = (state.transactions || []).filter(t => {
+      if (t.type !== 'expense') return false;
+      const hay = `${t.rawDescription || ''} ${t.description || ''}`.toLowerCase();
+      return /tokopedia|tokped|shopee|airpay|spay/i.test(hay);
+    });
+
+    const getTxPlatform = (t) => {
+      const hay = `${t.rawDescription || ''} ${t.description || ''}`.toLowerCase();
+      if (/shopee|airpay|spay/i.test(hay)) return 'Shopee';
+      if (/tokopedia|tokped/i.test(hay)) return 'Tokopedia';
+      return 'Marketplace';
+    };
+
+    // Build scored candidate pairs (exact amount first, then <= Rp 2.500 VA admin tolerance)
+    const pairs = [];
+    orders.forEach((ord, oIdx) => {
+      mpTxs.forEach(tx => {
+        const txPlat = getTxPlatform(tx);
+        if (ord.platform !== 'Marketplace' && txPlat !== 'Marketplace' && ord.platform !== txPlat) return;
+        const amtDiff = tx.amount - ord.amount;
+        const absAmtDiff = Math.abs(amtDiff);
+        const dDiff = ord.date ? Math.abs(daysBetweenISO(tx.date, ord.date)) : 1;
+        if (absAmtDiff === 0 && dDiff <= 3) {
+          pairs.push({ oIdx, tx, ord, feeDiff: 0, dayDiff: dDiff, score: dDiff });
+        } else if (absAmtDiff > 0 && absAmtDiff <= 2500 && dDiff <= 2) {
+          pairs.push({ oIdx, tx, ord, feeDiff: amtDiff, dayDiff: dDiff, score: 10 + dDiff * 2 + absAmtDiff / 1000 });
+        }
+      });
+    });
+
+    pairs.sort((a, b) => a.score - b.score || b.tx.date.localeCompare(a.tx.date));
+    const usedTx = new Set();
+    const usedOrd = new Set();
+    const matches = [];
+
+    for (const p of pairs) {
+      if (usedTx.has(p.tx.id) || usedOrd.has(p.oIdx)) continue;
+      usedTx.add(p.tx.id);
+      usedOrd.add(p.oIdx);
+      const platLabel = p.ord.platform !== 'Marketplace' ? p.ord.platform : getTxPlatform(p.tx);
+      const suggestedDesc = `${p.ord.title} (${platLabel})`;
+      const suggestedCatId = !p.tx.categoryId ? suggestCategory(p.ord.title + ' ' + platLabel, 'expense') : p.tx.categoryId;
+      matches.push({
+        txId: p.tx.id,
+        txDate: p.tx.date,
+        txAmount: p.tx.amount,
+        oldDesc: p.tx.description,
+        newDesc: suggestedDesc,
+        platform: platLabel,
+        feeDiff: p.feeDiff,
+        selected: true,
+        suggestedCatId
+      });
+    }
+
+    return { matches, unmatchedCount: Math.max(0, orders.length - matches.length), totalOrders: orders.length };
+  }
+
   function generateSampleMyBCAMobileText() {
     const cycle = getCycleInfo(selectedCycle.year, selectedCycle.month);
     const d1 = formatDateID(cycle.start);
@@ -1752,6 +2041,7 @@ function jsonOut(obj) {
 
       if (!desc) desc = type === 'income' ? 'Pemasukan' : 'Pengeluaran';
       desc = desc.charAt(0).toUpperCase() + desc.slice(1);
+      desc = applyDescriptionRules(desc, seg);
 
       const categoryId = matchUserCategoryForChat(desc + ' ' + seg, type);
       items.push({ date: dateISO, type, amount: amtInfo.amount, description: desc, categoryId });
@@ -2855,6 +3145,8 @@ function jsonOut(obj) {
               <option value="income" ${txFilters.type === 'income' ? 'selected' : ''}>Pemasukan</option>
             </select>
             <select id="tx-filter-cat" class="input input-sm" style="width:auto;">${catFilterOptions}</select>
+            <button type="button" id="btn-open-desc-rules" class="btn btn-secondary btn-sm" title="Atur kamus kode mutasi jadi nama transaksi yang jelas">Kamus Nama${(state.descriptionRules || []).length ? ` (${state.descriptionRules.length})` : ''}</button>
+            <button type="button" id="btn-open-mp-crosscheck" class="btn btn-secondary btn-sm" title="Cocokkan transaksi Tokopedia & Shopee dengan daftar item pesanan">Cek Item Tokped/Shopee</button>
           </div>
           <div class="row text-xs tabular muted">
             <span>${filtered.length} item</span>
@@ -2987,7 +3279,9 @@ function jsonOut(obj) {
               <h2 class="h2">Scan Screenshot Mutasi myBCA (.JPG / .PNG)</h2>
               <div class="text-xs muted">Cukup screenshot layar <em>Account Transactions</em> di aplikasi myBCA HP lalu unggah di sini — bisa pilih beberapa gambar sekaligus.</div>
             </div>
-            <div class="row text-xs">
+            <div class="row-wrap text-xs" style="gap:8px; align-items:center;">
+              <button type="button" id="btn-open-desc-rules" class="btn btn-secondary btn-sm" title="Atur kamus kode mutasi jadi nama transaksi yang jelas">Kamus Nama${(state.descriptionRules || []).length ? ` (${state.descriptionRules.length})` : ''}</button>
+              <button type="button" id="btn-open-mp-crosscheck" class="btn btn-secondary btn-sm" title="Cocokkan transaksi Tokopedia & Shopee dengan daftar item pesanan">Cek Item Tokped/Shopee</button>
               <label for="mybca-year-select" class="muted">Tahun:</label>
               <select id="mybca-year-select" class="input input-sm tabular" style="width:auto;">
                 ${[cycle.year - 1, cycle.year, cycle.year + 1].map(y => `<option value="${y}" ${y === cycle.year ? 'selected' : ''}>${y}</option>`).join('')}
@@ -3429,6 +3723,263 @@ function jsonOut(obj) {
     renderModalBody();
   }
 
+  function openDescriptionRulesModal() {
+    function renderRulesModal() {
+      const rules = Array.isArray(state.descriptionRules) ? state.descriptionRules : [];
+      const listHtml = rules.length ? rules.map(r => `
+        <div class="surface-subtle row-between" style="padding:8px 10px; gap:8px;">
+          <div style="min-width:0; flex:1;">
+            <div class="row-wrap" style="gap:6px; align-items:center;">
+              <span class="badge badge-neutral">${esc(r.match)}</span>
+              <span class="text-xs muted">→</span>
+              <strong class="text-sm">${esc(r.label)}</strong>
+            </div>
+          </div>
+          <button type="button" class="btn btn-danger-ghost btn-icon del-rule-btn" data-rule-id="${esc(r.id)}" title="Hapus aturan">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path></svg>
+          </button>
+        </div>
+      `).join('') : `<div class="surface-subtle text-xs muted" style="padding:14px; text-align:center;">Belum ada aturan. Contoh: <strong>PLN</strong> → <strong>Token Listrik</strong>, <strong>Hi &amp; dry</strong> → <strong>Laundry</strong>, <strong>SPBU</strong> → <strong>Isi Bensin</strong>, <strong>Jumpstart</strong> → <strong>Jajan</strong>.</div>`;
+
+      openModal(`
+        <div class="stack-sm">
+          <div class="row-between">
+            <div>
+              <h3 class="h2">Kamus Nama Transaksi</h3>
+              <div class="text-xs muted">Otomatis ubah kode mutasi atau nama merchant jadi keterangan yang jelas.</div>
+            </div>
+            <button type="button" id="modal-close-x" class="btn btn-ghost btn-icon">✕</button>
+          </div>
+          <form id="form-desc-rule" class="stack-xs">
+            <div class="two-col" style="gap:8px;">
+              <div class="stack-xs">
+                <label class="text-xs muted font-bold" for="rule-match">Jika mengandung kode / kata</label>
+                <input id="rule-match" type="text" required class="input input-sm" placeholder="mis. PLN, Hi & dry, SPBU" autocomplete="off" />
+              </div>
+              <div class="stack-xs">
+                <label class="text-xs muted font-bold" for="rule-label">Tampilkan sebagai</label>
+                <input id="rule-label" type="text" required class="input input-sm" placeholder="mis. Token Listrik, Laundry" autocomplete="off" />
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm" style="width:100%;">+ Tambah &amp; Rapikan Transaksi</button>
+          </form>
+          <div class="stack-xs" style="max-height:240px; overflow-y:auto;">
+            ${listHtml}
+          </div>
+          <div class="text-xs muted">Berlaku otomatis untuk hasil scan myBCA, chat, dan transaksi lama yang cocok. Kode asli bank tetap tersimpan saat disorot.</div>
+        </div>
+      `);
+
+      document.getElementById('modal-close-x')?.addEventListener('click', closeModal);
+      document.getElementById('form-desc-rule')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const match = (document.getElementById('rule-match')?.value || '').trim();
+        const label = (document.getElementById('rule-label')?.value || '').trim();
+        if (!match || !label) return;
+        if (!Array.isArray(state.descriptionRules)) state.descriptionRules = [];
+        const norm = normalizeRuleText(match);
+        const existing = state.descriptionRules.find(r => normalizeRuleText(r.match) === norm);
+        if (existing) {
+          existing.match = match;
+          existing.label = label;
+        } else {
+          state.descriptionRules.push({ id: 'rule_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), match, label });
+        }
+        const renamed = reapplyDescriptionRulesToTransactions();
+        saveState();
+        renderAll();
+        renderRulesModal();
+        document.getElementById('rule-match')?.focus();
+        showToast(renamed > 0 ? `Aturan disimpan — ${renamed} transaksi ikut dirapikan.` : 'Aturan kamus nama disimpan.');
+      });
+
+      document.querySelectorAll('.del-rule-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.descriptionRules = (state.descriptionRules || []).filter(r => r.id !== btn.dataset.ruleId);
+          saveState();
+          renderAll();
+          renderRulesModal();
+          showToast('Aturan dihapus.');
+        });
+      });
+    }
+    renderRulesModal();
+  }
+
+  function openMarketplaceCrossCheckModal() {
+    let mpResult = null; // { matches, unmatchedCount, totalOrders }
+    let mpBusy = false;
+    let mpProgressText = '';
+    let mpProgressPct = 0;
+    let mpPasteDraft = '';
+    const defaultYear = selectedCycle ? selectedCycle.year : new Date().getFullYear();
+
+    function renderMPModal() {
+      const mpTxCount = (state.transactions || []).filter(t =>
+        t.type === 'expense' && /tokopedia|tokped|shopee|airpay|spay/i.test(`${t.rawDescription || ''} ${t.description || ''}`)
+      ).length;
+
+      const progressHtml = mpBusy ? `
+        <div class="surface-subtle stack-xs" style="padding:10px 12px; border-color:var(--primary);">
+          <div class="row-between text-xs">
+            <strong id="mp-ocr-status">${esc(mpProgressText || 'Memindai screenshot...')}</strong>
+            <span id="mp-ocr-pct" class="tabular font-bold">${mpProgressPct}%</span>
+          </div>
+          <div class="progress-track progress-track-sm">
+            <div id="mp-ocr-fill" class="progress-fill" style="width:${mpProgressPct}%; background:var(--pace-fill-safe);"></div>
+          </div>
+        </div>
+      ` : '';
+
+      let resultHtml = '';
+      if (mpResult) {
+        const selCount = mpResult.matches.filter(m => m.selected).length;
+        if (mpResult.matches.length > 0) {
+          resultHtml = `
+            <div class="stack-xs">
+              <div class="row-between">
+                <strong class="text-sm">Cocok dengan ${mpResult.matches.length} transaksi myBCA</strong>
+                ${mpResult.unmatchedCount > 0 ? `<span class="text-xs muted">${mpResult.unmatchedCount} pesanan lain tidak cocok</span>` : ''}
+              </div>
+              <div class="stack-xs" style="max-height:240px; overflow-y:auto;">
+                ${mpResult.matches.map((m, idx) => `
+                  <div class="surface-subtle stack-xs" style="padding:9px 10px;">
+                    <div class="row-between" style="gap:8px;">
+                      <label class="row text-xs muted" style="gap:7px; cursor:pointer;">
+                        <input type="checkbox" class="mp-match-chk" data-idx="${idx}" ${m.selected ? 'checked' : ''} />
+                        <span class="tabular">${formatDateID(m.txDate)}</span>
+                        <span class="badge badge-neutral">${esc(m.oldDesc)}</span>
+                        ${m.feeDiff !== 0 ? `<span class="badge badge-warning">Selisih admin ${formatRp(Math.abs(m.feeDiff))}</span>` : ''}
+                      </label>
+                      <strong class="text-xs tabular">-${formatRp(m.txAmount)}</strong>
+                    </div>
+                    <input type="text" class="input input-sm mp-match-desc" data-idx="${idx}" value="${esc(m.newDesc)}" />
+                  </div>
+                `).join('')}
+              </div>
+              <button type="button" id="btn-apply-mp-matches" class="btn btn-primary btn-sm" style="width:100%;" ${selCount ? '' : 'disabled'}>Terapkan ke ${selCount} Transaksi</button>
+            </div>
+          `;
+        } else {
+          resultHtml = `
+            <div class="surface-subtle text-xs muted" style="padding:12px; text-align:center;">
+              ${mpResult.totalOrders > 0
+                ? `Terbaca <strong>${mpResult.totalOrders} pesanan</strong>, tapi belum ada transaksi <strong>Tokopedia/Shopee</strong> di GajianFlow dengan nominal &amp; tanggal (±3 hari) yang cocok.`
+                : 'Belum terbaca baris pesanan ("Total Belanja" / "Total Pesanan"). Pastikan screenshot atau salinan mencakup nama barang &amp; total bayar.'}
+            </div>
+          `;
+        }
+      }
+
+      openModal(`
+        <div class="stack-sm">
+          <div class="row-between">
+            <div>
+              <h3 class="h2">Cek Item Tokopedia &amp; Shopee</h3>
+              <div class="text-xs muted">Cocokkan nominal &amp; tanggal (±3 hari) ke ${mpTxCount} transaksi Tokped/Shopee kamu.</div>
+            </div>
+            <button type="button" id="modal-close-x" class="btn btn-ghost btn-icon">✕</button>
+          </div>
+
+          <label for="mp-img-input" class="dropzone" style="padding:14px 12px; background:var(--hero-bg); ${mpBusy ? 'opacity:0.6; pointer-events:none;' : ''}">
+            <div class="font-bold text-xs">1. Upload Screenshot Daftar Transaksi HP (.JPG / .PNG)</div>
+            <div class="text-xs muted">Screenshot halaman <em>Daftar Transaksi</em> Tokopedia atau <em>Pesanan Saya</em> Shopee (bisa pilih beberapa gambar).</div>
+            <span class="btn btn-secondary btn-sm" style="margin-top:2px;">Pilih Screenshot</span>
+            <input id="mp-img-input" type="file" accept="image/*" multiple class="hidden" />
+          </label>
+
+          ${progressHtml}
+
+          <div class="stack-xs">
+            <label class="text-xs font-bold muted" for="mp-paste-box">2. Atau Copy-Paste dari Browser PC (paling cepat &amp; akurat)</label>
+            <textarea id="mp-paste-box" class="input text-xs" rows="3" placeholder="Buka Daftar Transaksi Tokopedia / Pesanan Saya Shopee di PC → Ctrl+A → Ctrl+C → tempel di sini...">${esc(mpPasteDraft)}</textarea>
+            <button type="button" id="btn-parse-mp-paste" class="btn btn-secondary btn-sm" style="width:100%;" ${mpBusy ? 'disabled' : ''}>Cari Kecocokan dari Teks</button>
+          </div>
+
+          ${resultHtml}
+        </div>
+      `);
+
+      document.getElementById('modal-close-x')?.addEventListener('click', closeModal);
+      const pasteEl = document.getElementById('mp-paste-box');
+      pasteEl?.addEventListener('input', (e) => { mpPasteDraft = e.target.value; });
+
+      document.getElementById('mp-img-input')?.addEventListener('change', async (e) => {
+        const files = e.target.files;
+        if (!files || !files.length || mpBusy) return;
+        mpBusy = true;
+        mpProgressText = 'Menyiapkan scanner...';
+        mpProgressPct = 5;
+        renderMPModal();
+        try {
+          const orders = await scanMarketplaceScreenshots(files, defaultYear, (txt, pct) => {
+            mpProgressText = txt;
+            mpProgressPct = pct;
+            const sEl = document.getElementById('mp-ocr-status');
+            const pEl = document.getElementById('mp-ocr-pct');
+            const fEl = document.getElementById('mp-ocr-fill');
+            if (sEl) sEl.textContent = txt;
+            if (pEl) pEl.textContent = `${pct}%`;
+            if (fEl) fEl.style.width = `${pct}%`;
+          });
+          mpResult = matchMarketplaceOrdersToTransactions(orders);
+        } catch (err) {
+          showToast(err?.message || 'Gagal membaca screenshot.', 'error');
+        } finally {
+          mpBusy = false;
+          renderMPModal();
+        }
+      });
+
+      document.getElementById('btn-parse-mp-paste')?.addEventListener('click', () => {
+        const text = (pasteEl?.value || '').trim();
+        if (!text) { showToast('Tempel dulu salinan daftar transaksi Tokopedia/Shopee.', 'warning'); return; }
+        const orders = parseMarketplaceOrdersText(text, defaultYear);
+        mpResult = matchMarketplaceOrdersToTransactions(orders);
+        renderMPModal();
+      });
+
+      document.querySelectorAll('.mp-match-chk').forEach(chk => {
+        chk.addEventListener('change', () => {
+          const idx = Number(chk.dataset.idx);
+          if (mpResult?.matches[idx]) mpResult.matches[idx].selected = chk.checked;
+          const cnt = mpResult.matches.filter(m => m.selected).length;
+          const btn = document.getElementById('btn-apply-mp-matches');
+          if (btn) { btn.textContent = `Terapkan ke ${cnt} Transaksi`; btn.disabled = cnt === 0; }
+        });
+      });
+
+      document.querySelectorAll('.mp-match-desc').forEach(inp => {
+        inp.addEventListener('input', () => {
+          const idx = Number(inp.dataset.idx);
+          if (mpResult?.matches[idx]) mpResult.matches[idx].newDesc = inp.value;
+        });
+      });
+
+      document.getElementById('btn-apply-mp-matches')?.addEventListener('click', () => {
+        if (!mpResult) return;
+        let applied = 0;
+        for (const m of mpResult.matches) {
+          if (!m.selected) continue;
+          const tx = state.transactions.find(t => t.id === m.txId);
+          if (!tx) continue;
+          const finalDesc = (m.newDesc || '').trim();
+          if (!finalDesc) continue;
+          if (!tx.rawDescription) tx.rawDescription = tx.description;
+          tx.description = finalDesc;
+          if (!tx.categoryId && m.suggestedCatId) tx.categoryId = m.suggestedCatId;
+          applied++;
+        }
+        saveState();
+        closeModal();
+        renderAll();
+        showToast(`Berhasil melengkapi nama item pada ${applied} transaksi!`);
+      });
+    }
+
+    renderMPModal();
+  }
+
   function openCategoryModal(catId) {
     const existing = state.expenseCategories.find(c => c.id === catId);
     if (!existing) return;
@@ -3569,6 +4120,8 @@ function jsonOut(obj) {
   }
 
   function bindTabEvents(cycle) {
+    document.getElementById('btn-open-desc-rules')?.addEventListener('click', openDescriptionRulesModal);
+    document.getElementById('btn-open-mp-crosscheck')?.addEventListener('click', openMarketplaceCrossCheckModal);
     if (currentTab === 'overview') {
       document.getElementById('btn-welcome-budget')?.addEventListener('click', () => { currentTab = 'budget'; renderAll(); });
       document.getElementById('btn-welcome-mybca')?.addEventListener('click', () => { currentTab = 'mybca'; renderAll(); });
