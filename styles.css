@@ -1423,6 +1423,71 @@ tbody tr:hover { background: var(--surface-subtle); }
   flex-wrap: wrap;
 }
 
+/* Weekly-Grouped Zero-Horizontal-Scroll Transaction List */
+.tx-week-group {
+  overflow: hidden;
+}
+.tx-week-head {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 13px 15px;
+  cursor: pointer;
+  user-select: none;
+  background: var(--surface);
+  transition: background 120ms ease;
+}
+.tx-week-head::-webkit-details-marker { display: none; }
+.tx-week-head:hover { background: var(--surface-subtle); }
+.tx-week-group[open] > .tx-week-head {
+  border-bottom: 1px solid var(--border);
+}
+.tx-week-chev {
+  width: 16px;
+  height: 16px;
+  color: var(--text-muted);
+  flex-shrink: 0;
+  transition: transform 160ms ease;
+}
+.tx-week-group[open] .tx-week-chev {
+  transform: rotate(180deg);
+}
+.tx-row-list {
+  display: flex;
+  flex-direction: column;
+}
+.tx-row {
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.tx-row:last-child { border-bottom: none; }
+.tx-row-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.tx-row-bottom {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.tx-cat-select {
+  flex: 1;
+  min-width: 0;
+  max-width: 240px;
+  height: 28px;
+  padding: 2px 8px;
+  font-size: 12px;
+  border-radius: 8px;
+}
+
 /* Smart Spending Insight Banner & Interactive Donut Chart */
 .insight-card {
   background: var(--surface);
