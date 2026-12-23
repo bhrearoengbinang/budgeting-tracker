@@ -313,30 +313,65 @@
 // 4. Klik Terapkan (Deploy) -> Deployment Baru -> Aplikasi Web
 //    - Jalankan sebagai: Saya (Me)
 //    - Yang memiliki akses: Siapa saja (Anyone)
-// 5. Salin URL Web App lalu tempel di menu Jadwal & Sync GajianFlow
+//    (Jika sebelumnya sudah pernah deploy & baru mengedit kode:
+//     Deploy -> Kelola deployment -> ikon Pensil -> Versi: Versi baru -> Deploy)
+// 5. Salin URL Web App (.../exec) lalu tempel di menu Jadwal & Sync GajianFlow
 
 const SECRET_PIN = "1234"; // <-- Ganti dengan PIN rahasia Anda
+const CHUNK_SIZE = 40000;  // Aman di bawah batas 50.000 karakter per sel Google Sheets
 
 function doGet(e) {
-  if ((e.parameter.pin || "") !== SECRET_PIN) {
-    return jsonOut({ ok: false, error: "PIN tidak cocok" });
+  try {
+    const pin = (e && e.parameter && e.parameter.pin) ? String(e.parameter.pin) : "";
+    if (pin !== SECRET_PIN) {
+      return jsonOut({ ok: false, error: "PIN tidak cocok" });
+    }
+    const sheet = getSheet();
+    const updatedAt = Number(sheet.getRange("B1").getValue()) || 0;
+    const chunkCount = Number(sheet.getRange("C1").getValue()) || 0;
+    let raw = "";
+    if (chunkCount > 0) {
+      const vals = sheet.getRange(1, 1, chunkCount, 1).getValues();
+      raw = vals.map(function (r) { return String(r[0] || ""); }).join("");
+    } else {
+      raw = String(sheet.getRange("A1").getValue() || "");
+    }
+    return jsonOut({ ok: true, updatedAt: updatedAt, data: raw ? JSON.parse(raw) : null });
+  } catch (err) {
+    return jsonOut({ ok: false, error: "Error server (GET): " + (err && err.message ? err.message : err) });
   }
-  const sheet = getSheet();
-  const raw = sheet.getRange("A1").getValue();
-  const updatedAt = Number(sheet.getRange("B1").getValue()) || 0;
-  return jsonOut({ ok: true, updatedAt: updatedAt, data: raw ? JSON.parse(raw) : null });
 }
 
 function doPost(e) {
-  const body = JSON.parse((e.postData && e.postData.contents) || "{}");
-  if ((body.pin || "") !== SECRET_PIN) {
-    return jsonOut({ ok: false, error: "PIN tidak cocok" });
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(15000);
+    const contents = (e && e.postData && e.postData.contents) ? e.postData.contents : "{}";
+    const body = JSON.parse(contents);
+    if (String(body.pin || "") !== SECRET_PIN) {
+      return jsonOut({ ok: false, error: "PIN tidak cocok" });
+    }
+    const sheet = getSheet();
+    const updatedAt = Number(body.updatedAt) || Date.now();
+    const serialized = JSON.stringify(body.data || {});
+    const chunks = [];
+    for (let i = 0; i < serialized.length; i += CHUNK_SIZE) {
+      chunks.push([serialized.slice(i, i + CHUNK_SIZE)]);
+    }
+    if (chunks.length === 0) chunks.push([""]);
+    const prevCount = Math.max(Number(sheet.getRange("C1").getValue()) || 0, 1);
+    if (prevCount > chunks.length) {
+      sheet.getRange(chunks.length + 1, 1, prevCount - chunks.length, 1).clearContent();
+    }
+    sheet.getRange(1, 1, chunks.length, 1).setValues(chunks);
+    sheet.getRange("B1").setValue(updatedAt);
+    sheet.getRange("C1").setValue(chunks.length);
+    return jsonOut({ ok: true, updatedAt: updatedAt, chunks: chunks.length });
+  } catch (err) {
+    return jsonOut({ ok: false, error: "Error server (POST): " + (err && err.message ? err.message : err) });
+  } finally {
+    try { lock.releaseLock(); } catch (_) {}
   }
-  const sheet = getSheet();
-  const updatedAt = Number(body.updatedAt) || Date.now();
-  sheet.getRange("A1").setValue(JSON.stringify(body.data));
-  sheet.getRange("B1").setValue(updatedAt);
-  return jsonOut({ ok: true, updatedAt: updatedAt });
 }
 
 function getSheet() {
@@ -372,6 +407,7 @@ function jsonOut(obj) {
   let syncConfig = { url: '', pin: '', autoSync: true, lastSyncedAt: 0 };
   let syncTimer = null;
   let isSyncing = false;
+  let lastSyncError = '';
 
   function loadSyncConfig() {
     try {
@@ -434,8 +470,67 @@ function jsonOut(obj) {
   }
 
   // =========================================================================
-  // 4. CLOUD SYNC ENGINE (GOOGLE SHEETS APPS SCRIPT — CORS-SAFE)
+  // 4. CLOUD SYNC ENGINE (GOOGLE SHEETS APPS SCRIPT — CORS & IOS SAFARI SAFE)
   // =========================================================================
+  function normalizeSyncUrl(raw) {
+    return String(raw || '').trim().replace(/^["']+|["']+$/g, '');
+  }
+
+  function validateSyncUrl(url) {
+    if (!url) return 'Isi URL Web App terlebih dahulu.';
+    if (!/^https:\/\//i.test(url)) return 'URL Web App harus diawali https://';
+    if (url.includes('script.google.com') && /\/dev(\?|$)/i.test(url)) {
+      return 'URL memakai akhiran /dev. Gunakan URL hasil Deploy yang berakhiran /exec.';
+    }
+    if (url.includes('docs.google.com/spreadsheets')) {
+      return 'Itu URL Google Sheet, bukan URL Web App Apps Script (harus berakhiran /exec).';
+    }
+    return '';
+  }
+
+  function formatSyncFetchError(err) {
+    const msg = String((err && err.message) || err || '');
+    if (/Load failed|Failed to fetch|NetworkError/i.test(msg)) {
+      return 'Koneksi diblokir/gagal (' + msg + '). Pastikan Deploy Web App di Apps Script disetel "Yang memiliki akses: Siapa saja (Anyone)", URL berakhiran /exec, dan sudah deploy ulang versi terbaru.';
+    }
+    return msg || 'Terjadi kesalahan tidak dikenal';
+  }
+
+  async function parseGasResponse(resp, actionLabel) {
+    const text = await resp.text();
+    const trimmed = (text || '').trim();
+    if (!resp.ok && !trimmed.startsWith('{')) {
+      if (/50000 characters|maximum of 50000/i.test(trimmed)) {
+        throw new Error('Data melebihi batas 50.000 karakter per sel Google Sheets. Perbarui kode Apps Script ke versi terbaru (chunking otomatis) lalu Deploy New Version.');
+      }
+      throw new Error(`HTTP ${resp.status} saat ${actionLabel}. Pastikan Deployment disetel "Anyone" dan URL berakhiran /exec.`);
+    }
+    if (!trimmed) {
+      throw new Error(`Respons kosong saat ${actionLabel}. Pastikan kode Apps Script terbaru sudah di-deploy (New Version).`);
+    }
+    if (trimmed.startsWith('<') || /^<!doctype/i.test(trimmed)) {
+      if (/accounts\.google\.com|ServiceLogin|Sign in/i.test(trimmed)) {
+        throw new Error('Google meminta login. Ubah pengaturan Deploy Apps Script: "Yang memiliki akses: Siapa saja (Anyone)".');
+      }
+      if (/50000 characters|maximum of 50000/i.test(trimmed)) {
+        throw new Error('Data melebihi batas 50.000 karakter per sel Google Sheets. Perbarui kode Apps Script dari tombol "Panduan & Kode Script" lalu Deploy New Version.');
+      }
+      const m = trimmed.match(/Exception:[^<\n]{1,180}/i);
+      if (m) throw new Error(m[0].trim());
+      throw new Error(`Respons HTML tak terduga saat ${actionLabel}. Cek URL (/exec), akses "Anyone", dan deploy ulang versi baru.`);
+    }
+    let json;
+    try {
+      json = JSON.parse(trimmed);
+    } catch (e) {
+      throw new Error(`Format respons bukan JSON valid saat ${actionLabel}. Pastikan Anda menyalin URL Web App (/exec).`);
+    }
+    if (!json.ok) {
+      throw new Error(json.error || `Gagal ${actionLabel}`);
+    }
+    return json;
+  }
+
   function updateSyncIndicators() {
     const pill = document.getElementById('sync-status-pill');
     const btn = document.getElementById('btn-sync-header');
@@ -453,15 +548,29 @@ function jsonOut(obj) {
     } else if (!navigator.onLine) {
       pill.className = 'badge badge-warning';
       pill.textContent = 'Tunda (Offline)';
+    } else if (lastSyncError) {
+      pill.className = 'badge badge-warning';
+      pill.textContent = 'Sync Gagal';
+      pill.title = lastSyncError;
     } else {
       pill.className = 'badge badge-success';
       pill.textContent = 'Cloud Sync';
+      pill.title = '';
     }
   }
 
   async function pullFromCloud(silent = false) {
-    if (!syncConfig.url || !syncConfig.pin) {
+    const url = normalizeSyncUrl(syncConfig.url);
+    const pin = String(syncConfig.pin || '').trim();
+    if (!url || !pin) {
       if (!silent) showToast('Isi URL Web App & PIN Cloud Sync terlebih dahulu.', 'warning');
+      return null;
+    }
+    const urlErr = validateSyncUrl(url);
+    if (urlErr) {
+      lastSyncError = urlErr;
+      updateSyncIndicators();
+      if (!silent) showToast(urlErr, 'error');
       return null;
     }
     if (!navigator.onLine) {
@@ -471,13 +580,20 @@ function jsonOut(obj) {
     isSyncing = true;
     updateSyncIndicators();
     try {
-      const sep = syncConfig.url.includes('?') ? '&' : '?';
-      const resp = await fetch(`${syncConfig.url}${sep}pin=${encodeURIComponent(syncConfig.pin)}&t=${Date.now()}`);
-      const json = await resp.json();
-      if (!json.ok) throw new Error(json.error || 'Gagal membaca data cloud');
+      const sep = url.includes('?') ? '&' : '?';
+      const resp = await fetch(`${url}${sep}pin=${encodeURIComponent(pin)}&t=${Date.now()}`, {
+        method: 'GET',
+        redirect: 'follow',
+        credentials: 'omit',
+        cache: 'no-store'
+      });
+      const json = await parseGasResponse(resp, 'tarik data cloud');
+      lastSyncError = '';
       return json;
     } catch (err) {
-      if (!silent) showToast('Gagal tarik cloud: ' + err.message, 'error');
+      lastSyncError = formatSyncFetchError(err);
+      if (!silent) showToast('Gagal tarik cloud: ' + lastSyncError, 'error');
+      if (currentTab === 'schedule') renderAll();
       return null;
     } finally {
       isSyncing = false;
@@ -486,8 +602,17 @@ function jsonOut(obj) {
   }
 
   async function pushToCloud(silent = false) {
-    if (!syncConfig.url || !syncConfig.pin) {
+    const url = normalizeSyncUrl(syncConfig.url);
+    const pin = String(syncConfig.pin || '').trim();
+    if (!url || !pin) {
       if (!silent) showToast('Isi URL Web App & PIN Cloud Sync terlebih dahulu.', 'warning');
+      return false;
+    }
+    const urlErr = validateSyncUrl(url);
+    if (urlErr) {
+      lastSyncError = urlErr;
+      updateSyncIndicators();
+      if (!silent) showToast(urlErr, 'error');
       return false;
     }
     if (!navigator.onLine) {
@@ -497,24 +622,30 @@ function jsonOut(obj) {
     isSyncing = true;
     updateSyncIndicators();
     try {
-      // text/plain avoids CORS preflight on Google Apps Script Web Apps
-      const resp = await fetch(syncConfig.url, {
+      // text/plain avoids CORS preflight; credentials:'omit' prevents multi-account redirect blocks on iOS Safari
+      const resp = await fetch(url, {
         method: 'POST',
+        redirect: 'follow',
+        credentials: 'omit',
+        cache: 'no-store',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify({
-          pin: syncConfig.pin,
+          pin: pin,
           updatedAt: state.updatedAt || Date.now(),
           data: state
         })
       });
-      const json = await resp.json();
-      if (!json.ok) throw new Error(json.error || 'Gagal mengirim ke cloud');
+      await parseGasResponse(resp, 'kirim ke cloud');
+      lastSyncError = '';
       syncConfig.lastSyncedAt = Date.now();
       saveSyncConfig();
       if (!silent) showToast('Data berhasil dikirim ke Google Sheets!');
+      if (currentTab === 'schedule') renderAll();
       return true;
     } catch (err) {
-      if (!silent) showToast('Gagal kirim cloud: ' + err.message, 'error');
+      lastSyncError = formatSyncFetchError(err);
+      if (!silent) showToast('Gagal kirim cloud: ' + lastSyncError, 'error');
+      if (currentTab === 'schedule') renderAll();
       return false;
     } finally {
       isSyncing = false;
@@ -602,6 +733,53 @@ function jsonOut(obj) {
       swStatusText = 'Browser tidak mendukung Service Worker';
     }
 
+    const IOS_INSTALL_DISMISS_KEY = 'gajianflow_ios_install_dismissed';
+
+    function isIOSDevice() {
+      const ua = navigator.userAgent || '';
+      return /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    }
+
+    function isRunningStandalone() {
+      return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+             window.navigator.standalone === true;
+    }
+
+    function isIOSSafari() {
+      const ua = navigator.userAgent || '';
+      return isIOSDevice() && /Safari/i.test(ua) && !/(CriOS|FxiOS|EdgiOS|OPiOS|DuckDuckGo)/i.test(ua);
+    }
+
+    function openIOSInstallModal() {
+      const onSafari = isIOSSafari();
+      openModal(`
+        <div class="stack-sm">
+          <div class="row-between">
+            <h3 class="h2">Pasang GajianFlow di iPhone</h3>
+            <button type="button" id="modal-close-x" class="btn btn-ghost btn-icon">✕</button>
+          </div>
+          <div class="text-xs muted">
+            iPhone tidak menampilkan tombol <em>Install</em> otomatis seperti Android. Ikuti 3 langkah singkat ini untuk memasang GajianFlow ke Layar Utama:
+          </div>
+          ${onSafari ? '' : `
+            <div class="surface-subtle text-xs" style="padding:10px 12px; border-left:3px solid var(--warning, #d97706);">
+              <strong>Tips:</strong> Kamu sedang tidak membuka lewat Safari. Untuk hasil terbaik di iPhone, buka link ini di <strong>Safari</strong>, lalu ikuti langkah di bawah (atau ketuk ikon Bagikan di kanan atas address bar).
+            </div>
+          `}
+          <ol class="text-xs stack-xs" style="padding-left:18px; margin:0; line-height:1.55;">
+            <li>Ketuk ikon <strong>Bagikan (Share)</strong> — kotak dengan panah ke atas <strong>↑</strong> di bagian bawah layar Safari.</li>
+            <li>Gulir ke bawah lalu pilih <strong>Tambah ke Layar Utama (Add to Home Screen)</strong>.</li>
+            <li>Ketuk <strong>Tambah (Add)</strong> di pojok kanan atas. Ikon <strong>GajianFlow</strong> akan muncul di Layar Utama dan berjalan layar penuh.</li>
+          </ol>
+          <div class="row" style="justify-content:flex-end;">
+            <button type="button" id="modal-cancel" class="btn btn-primary btn-sm">Mengerti</button>
+          </div>
+        </div>
+      `);
+      document.getElementById('modal-close-x')?.addEventListener('click', closeModal);
+      document.getElementById('modal-cancel')?.addEventListener('click', closeModal);
+    }
+
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault();
       deferredInstallPrompt = e;
@@ -616,21 +794,45 @@ function jsonOut(obj) {
       showToast('GajianFlow berhasil dipasang di perangkat Anda!');
     });
 
-    async function triggerInstall() {
-      if (!deferredInstallPrompt) return;
-      deferredInstallPrompt.prompt();
-      const { outcome } = await deferredInstallPrompt.userChoice;
-      if (outcome === 'accepted') {
-        document.getElementById('pwa-install-banner')?.classList.add('hidden');
-        document.getElementById('btn-install-header')?.classList.add('hidden');
+    // iOS doesn't support beforeinstallprompt — show manual Install button & banner
+    if (isIOSDevice() && !isRunningStandalone()) {
+      const descEl = document.getElementById('pwa-install-banner-desc');
+      const trigBtn = document.getElementById('btn-trigger-install');
+      if (descEl) descEl.textContent = 'Di iPhone: ketuk ikon Bagikan (Share) → Tambah ke Layar Utama.';
+      if (trigBtn) trigBtn.textContent = 'Cara Pasang';
+      document.getElementById('btn-install-header')?.classList.remove('hidden');
+      try {
+        if (localStorage.getItem(IOS_INSTALL_DISMISS_KEY) !== '1') {
+          document.getElementById('pwa-install-banner')?.classList.remove('hidden');
+        }
+      } catch (e) {
+        document.getElementById('pwa-install-banner')?.classList.remove('hidden');
       }
-      deferredInstallPrompt = null;
+    }
+
+    async function triggerInstall() {
+      if (deferredInstallPrompt) {
+        deferredInstallPrompt.prompt();
+        const { outcome } = await deferredInstallPrompt.userChoice;
+        if (outcome === 'accepted') {
+          document.getElementById('pwa-install-banner')?.classList.add('hidden');
+          document.getElementById('btn-install-header')?.classList.add('hidden');
+        }
+        deferredInstallPrompt = null;
+        return;
+      }
+      if (isIOSDevice() && !isRunningStandalone()) {
+        openIOSInstallModal();
+      }
     }
 
     document.getElementById('btn-trigger-install')?.addEventListener('click', triggerInstall);
     document.getElementById('btn-install-header')?.addEventListener('click', triggerInstall);
     document.getElementById('btn-dismiss-install')?.addEventListener('click', () => {
       document.getElementById('pwa-install-banner')?.classList.add('hidden');
+      if (isIOSDevice()) {
+        try { localStorage.setItem(IOS_INSTALL_DISMISS_KEY, '1'); } catch (e) {}
+      }
     });
 
     window.addEventListener('online', () => {
@@ -3929,7 +4131,7 @@ function jsonOut(obj) {
             <div>
               <div class="row-wrap">
                 <h2 class="h2">Sinkronisasi Cloud (HP ↔ Komputer)</h2>
-                <span class="badge ${isSyncReady ? 'badge-success' : 'badge-neutral'}">${isSyncReady ? 'Terhubung' : 'Belum Diatur'}</span>
+                <span class="badge ${isSyncReady ? (lastSyncError ? 'badge-warning' : 'badge-success') : 'badge-neutral'}">${isSyncReady ? (lastSyncError ? 'Perlu Dicek' : 'Terhubung') : 'Belum Diatur'}</span>
               </div>
               <div class="text-xs muted" style="margin-top:2px;">Data tersimpan di Google Sheet milik Anda sendiri sehingga otomatis sinkron antara HP dan komputer.</div>
             </div>
@@ -3965,6 +4167,11 @@ function jsonOut(obj) {
               </div>
             </div>
           </form>
+          ${lastSyncError ? `
+            <div class="surface-subtle text-xs" style="padding:10px 12px; border-left:3px solid var(--danger, #dc2626); color:var(--danger, #dc2626);">
+              <strong>Error Sync Terakhir:</strong> ${esc(lastSyncError)}
+            </div>
+          ` : ''}
         </div>
 
         <!-- BACKUP & EXPORT -->
@@ -3972,7 +4179,10 @@ function jsonOut(obj) {
           <h3 class="h3">PWA Offline &amp; Backup Manual</h3>
           <div class="surface-subtle text-xs" style="padding:10px 12px;">
             <div><strong>Status Offline:</strong> <span class="muted">${esc(swStatusText)}</span></div>
-            <div class="muted" style="margin-top:4px;">Buka link GitHub Pages di Chrome Android → menu <strong>⋮</strong> → <strong>Tambahkan ke Layar Utama / Install App</strong>.</div>
+            <div class="muted" style="margin-top:4px;">
+              • <strong>iPhone (Safari):</strong> ketuk ikon <strong>Bagikan (Share) ↑</strong> → <strong>Tambah ke Layar Utama</strong>.<br />
+              • <strong>Android (Chrome):</strong> ketuk menu <strong>⋮</strong> → <strong>Tambahkan ke Layar Utama / Install App</strong>.
+            </div>
           </div>
           <div class="row-wrap">
             <button id="btn-export-json" class="btn btn-secondary btn-sm">Unduh Backup (.JSON)</button>
@@ -4009,7 +4219,8 @@ function jsonOut(obj) {
             <br />• Jalankan sebagai: <strong>Saya (Me)</strong>
             <br />• Yang memiliki akses: <strong>Siapa saja (Anyone)</strong>
           </li>
-          <li>Salin <strong>URL Aplikasi Web</strong> yang muncul, tempel di halaman <strong>Jadwal &amp; Sync</strong> di laptop maupun HP Anda (atau pakai tombol <em>Salin Kode ke HP/PC Lain</em>).</li>
+          <li>Salin <strong>URL Aplikasi Web</strong> (berakhiran <code>/exec</code>, bukan <code>/dev</code>), lalu tempel di halaman <strong>Jadwal &amp; Sync</strong> di laptop maupun HP Anda (atau pakai tombol <em>Salin Kode ke HP/PC Lain</em>).</li>
+          <li><strong>Penting jika memperbarui kode script:</strong> klik <strong>Terapkan → Kelola deployment → ikon Pensil → Versi: Versi baru (New version) → Terapkan</strong>. Versi script baru sudah mendukung pemecahan sel otomatis (bebas batas 50.000 karakter Google Sheets).</li>
         </ol>
         <div class="code-box">${esc(GOOGLE_APPS_SCRIPT_CODE)}</div>
         <div class="row" style="justify-content:flex-end;">
@@ -5253,7 +5464,7 @@ function jsonOut(obj) {
       document.getElementById('btn-show-sync-guide')?.addEventListener('click', openSyncGuideModal);
       document.getElementById('form-sync-config')?.addEventListener('submit', async (e) => {
         e.preventDefault();
-        syncConfig.url = document.getElementById('sync-url').value.trim();
+        syncConfig.url = normalizeSyncUrl(document.getElementById('sync-url').value);
         syncConfig.pin = document.getElementById('sync-pin').value.trim();
         syncConfig.autoSync = document.getElementById('sync-auto').checked;
         saveSyncConfig();

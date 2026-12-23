@@ -6,12 +6,15 @@
   <title>GajianFlow — Budgeting Siklus 25 & Mutasi myBCA</title>
   <meta name="description" content="Aplikasi budgeting siklus gajian tanggal 25 weekday Indonesia, kategori buatan sendiri, sinkronisasi Google Sheets HP & PC, dan konverter mutasi myBCA." />
   <meta name="theme-color" content="#fafbfd" id="meta-theme-color" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="GajianFlow" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="512x512" href="./icons/icon-512.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap" />
@@ -66,8 +69,8 @@
     <!-- PWA Install Banner -->
     <section id="pwa-install-banner" class="card install-banner hidden">
       <div class="text-xs">
-        <div class="font-bold">Pasang GajianFlow di Layar Utama</div>
-        <div class="muted">Tampilan layar penuh &amp; tetap dapat dipakai offline.</div>
+        <div id="pwa-install-banner-title" class="font-bold">Pasang GajianFlow di Layar Utama</div>
+        <div id="pwa-install-banner-desc" class="muted">Tampilan layar penuh &amp; tetap dapat dipakai offline.</div>
       </div>
       <div class="row">
         <button id="btn-dismiss-install" class="btn btn-ghost btn-sm">Nanti</button>
