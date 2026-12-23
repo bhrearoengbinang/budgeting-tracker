@@ -292,9 +292,14 @@
     { id: 'cat_makan', name: 'Makan & Harian', group: 'Kebutuhan Pokok', colorIdx: 0, keywords: ['kopi','gofood','grabfood','warung','resto','indomaret','alfamart','superindo','makan'] },
     { id: 'cat_tagihan', name: 'Tagihan & Tempat Tinggal', group: 'Tagihan Rutin', colorIdx: 1, keywords: ['pln','listrik','pdam','indihome','biznet','kos','sewa','cicilan','kpr','pulsa'] },
     { id: 'cat_transport', name: 'Transportasi', group: 'Kebutuhan Pokok', colorIdx: 2, keywords: ['gojek','grab','bensin','pertamina','shell','tol','flazz','parkir','mrt','kai'] },
-    { id: 'cat_tabungan', name: 'Tabungan & Investasi', group: 'Tabungan', colorIdx: 3, keywords: ['bibit','ajaib','stockbit','reksadana','deposito','tabungan','emas'] },
     { id: 'cat_gayahidup', name: 'Belanja & Hiburan', group: 'Gaya Hidup', colorIdx: 4, keywords: ['tokopedia','shopee','lazada','blibli','bioskop','xxi','belanja'] },
     { id: 'cat_kesehatan', name: 'Kesehatan', group: 'Proteksi', colorIdx: 5, keywords: ['apotek','kimia farma','halodoc','dokter','bpjs','klinik'] }
+  ];
+
+  const OPTIONAL_SAVINGS_TEMPLATE = [
+    { id: 'sav_darurat', name: 'Dana Darurat', icon: 'piggy', colorIdx: 1, totalTarget: 0, keywords: ['darurat','emergency','tabungan','nabung'] },
+    { id: 'sav_invest', name: 'Investasi', icon: 'briefcase', colorIdx: 0, totalTarget: 0, keywords: ['bibit','ajaib','stockbit','reksadana','deposito','saham','emas','invest'] },
+    { id: 'sav_tujuan', name: 'Tabungan Tujuan', icon: 'plane', colorIdx: 2, totalTarget: 0, keywords: ['liburan','dp','rumah','nikah','travel'] }
   ];
 
   const DEFAULT_INCOME_CATEGORIES = [
@@ -356,6 +361,7 @@ function jsonOut(obj) {
       customHolidays: {},
       expenseCategories: [], // 100% milik user — tidak dipaksa kategori bawaan!
       incomeCategories: JSON.parse(JSON.stringify(DEFAULT_INCOME_CATEGORIES)),
+      savingsGoals: [], // pos/target tabungan milik user (bukan bagian dari pengeluaran)
       descriptionRules: [],
       cycleBudgets: {},
       transactions: []
@@ -389,6 +395,7 @@ function jsonOut(obj) {
         state = {
           ...createEmptyState(),
           ...parsed,
+          savingsGoals: Array.isArray(parsed.savingsGoals) ? parsed.savingsGoals : [],
           descriptionRules: Array.isArray(parsed.descriptionRules) ? parsed.descriptionRules : [],
           settings: { includeCutiBersama: false, ...(parsed.settings || {}) }
         };
@@ -863,9 +870,27 @@ function jsonOut(obj) {
     return changed;
   }
 
+  function getCategoryListForType(type) {
+    if (type === 'income') return state.incomeCategories || [];
+    if (type === 'savings') return state.savingsGoals || [];
+    return state.expenseCategories || [];
+  }
+
+  function nextTxType(type) {
+    if (type === 'expense') return 'income';
+    if (type === 'income') return 'savings';
+    return 'expense';
+  }
+
+  function txTypeLabel(type) {
+    if (type === 'income') return 'Pemasukan';
+    if (type === 'savings') return 'Tabungan';
+    return 'Pengeluaran';
+  }
+
   function suggestCategory(desc, type) {
     const lower = (desc || '').toLowerCase();
-    const list = type === 'income' ? state.incomeCategories : state.expenseCategories;
+    const list = getCategoryListForType(type);
     for (const cat of list) {
       if (cat.keywords && cat.keywords.length) {
         for (const kw of cat.keywords) {
@@ -1966,7 +1991,7 @@ function jsonOut(obj) {
 
   function matchUserCategoryForChat(desc, type) {
     const lower = String(desc || '').toLowerCase();
-    const list = type === 'income' ? state.incomeCategories : state.expenseCategories;
+    const list = getCategoryListForType(type);
     if (!list.length) return null;
 
     // 1. Exact keyword or full category name match
@@ -2158,19 +2183,21 @@ function jsonOut(obj) {
         .replace(/\s+/g, ' ')
         .trim();
 
-      // 4. Infer income vs expense
+      // 4. Infer income vs savings vs expense
       let type = 'expense';
       if (amtInfo.sign === '+') {
         type = 'income';
       } else if (amtInfo.sign === '-') {
         type = 'expense';
       } else {
+        const hasSavingsCue = /\b(nabung|menabung|tabung|tabungan|setor\s+tabungan|sisihkan|sisihin|saving|savings|dana\s+darurat|invest|investasi|reksadana|reksa\s+dana|bibit|ajaib|stockbit|deposito|beli\s+emas|tabung\s+emas)\b/i.test(seg);
         const hasIncomeCue = /\b(gaji|gajian|salary|payroll|bonus|thr|insentif|komisi|pemasukan|uang masuk|dana masuk|tf masuk|transfer masuk|terima|dapat|dapet|dpt|refund|cashback|reimburse|dividen|bunga|freelance|honor|fee|jual|jualan|untung|profit|pendapatan|dibayar|balikin|hadiah|angpao|masuk)\b/i.test(seg);
-        const hasStrongExpenseCue = /\b(beli|bayar|jajan|makan|minum|ngopi|kopi|ongkir|parkir|bensin|tol|kos|kost|sewa|listrik|pln|belanja|topup|top up|keluar|pengeluaran|nabung|tabung|cicilan|tagihan|checkout)\b/i.test(seg);
-        if (hasIncomeCue && !hasStrongExpenseCue) type = 'income';
+        const hasStrongExpenseCue = /\b(beli|bayar|jajan|makan|minum|ngopi|kopi|ongkir|parkir|bensin|tol|kos|kost|sewa|listrik|pln|belanja|topup|top up|keluar|pengeluaran|cicilan|tagihan|checkout)\b/i.test(seg);
+        if (hasSavingsCue && !hasIncomeCue) type = 'savings';
+        else if (hasIncomeCue && !hasStrongExpenseCue && !hasSavingsCue) type = 'income';
       }
 
-      if (!desc) desc = type === 'income' ? 'Pemasukan' : 'Pengeluaran';
+      if (!desc) desc = type === 'income' ? 'Pemasukan' : (type === 'savings' ? 'Tabungan' : 'Pengeluaran');
       desc = desc.charAt(0).toUpperCase() + desc.slice(1);
       desc = applyDescriptionRules(desc, seg);
 
@@ -2204,6 +2231,7 @@ function jsonOut(obj) {
             <div class="row-between"><span class="muted">Realisasi Pengeluaran</span><strong>${formatRp(s.totalExpense)} (${s.budgetUsedPct.toFixed(1)}%)</strong></div>
             <div class="row-between"><span class="muted">Sisa Budget</span><strong class="${s.remainingBudget < 0 ? 'text-error' : 'text-success'}">${formatRp(s.remainingBudget)}</strong></div>
             <div class="row-between"><span class="muted">Pemasukan Tercatat</span><strong class="text-success">${formatRp(s.totalIncome)}</strong></div>
+            <div class="row-between"><span class="muted">Tabungan (Achievement)</span><strong class="text-savings">${formatRp(s.totalSavings)}${s.savingsTarget > 0 ? ` / ${formatRp(s.savingsTarget)} (${Math.round(s.savingsPct)}%)` : ''}</strong></div>
             ${s.cycleStatus === 'active' ? `<div class="row-between"><span class="muted">Batas Aman Harian</span><strong>${formatRp(s.dailySafeSpend)}/hari (${s.daysRemaining} hr)</strong></div>` : ''}
           </div>
         `
@@ -2216,9 +2244,10 @@ function jsonOut(obj) {
           <div class="chat-tx-card text-xs muted stack-xs">
             <div>• <strong>gajian 9,6juta</strong> → Pemasukan Rp 9.600.000</div>
             <div>• <strong>beli kopi 50rb</strong> → Pengeluaran Rp 50.000</div>
+            <div>• <strong>nabung 500rb</strong> → Tabungan (Achievement, bukan pengeluaran)</div>
             <div>• <strong>kemarin makanan kucing 125k</strong> → Tanggal kemarin, cocok kategori otomatis</div>
             <div>• <strong>kopi 35rb, bensin 50rb</strong> → Catat banyak transaksi sekaligus</div>
-            <div>• <strong>sisa budget</strong> → Cek sisa anggaran siklus ini</div>
+            <div>• <strong>sisa budget</strong> → Cek sisa anggaran &amp; tabungan siklus ini</div>
           </div>
         `
       };
@@ -2257,14 +2286,14 @@ function jsonOut(obj) {
       botMsg = {
         role: 'bot',
         text: createdIds.length === 1
-          ? 'Tercatat! Bisa langsung ubah kategori atau batalkan di bawah jika perlu:'
+          ? 'Tercatat! Bisa langsung ubah tipe/kategori atau batalkan di bawah jika perlu:'
           : `${createdIds.length} transaksi berhasil dicatat:`,
         txIds: createdIds
       };
     } else {
       botMsg = {
         role: 'bot',
-        text: 'Nominalnya belum terbaca. Coba sertakan angka seperti "beli kopi 50rb", "gajian 9,6juta", atau ketik "sisa budget".'
+        text: 'Nominalnya belum terbaca. Coba sertakan angka seperti "beli kopi 50rb", "nabung 500rb", "gajian 9,6juta", atau ketik "sisa budget".'
       };
     }
 
@@ -2280,25 +2309,28 @@ function jsonOut(obj) {
       if (!tx) {
         return `<div class="chat-tx-card text-xs muted"><em>Transaksi ini sudah dibatalkan / dihapus.</em></div>`;
       }
-      const cats = tx.type === 'income' ? state.incomeCategories : state.expenseCategories;
+      const cats = getCategoryListForType(tx.type);
       const needsCat = !tx.categoryId;
+      const badgeCls = tx.type === 'income' ? 'badge-success' : (tx.type === 'savings' ? 'badge-savings' : 'badge-error');
+      const amtCls = tx.type === 'income' ? 'text-success' : (tx.type === 'savings' ? 'text-savings' : '');
+      const amtPrefix = tx.type === 'income' ? '+' : (tx.type === 'savings' ? '↗ ' : '-');
       return `
         <div class="chat-tx-card" data-chat-tx-id="${esc(tx.id)}">
           <div class="row-between">
             <div class="row-wrap" style="gap:6px;">
-              <button type="button" class="badge ${tx.type === 'income' ? 'badge-success' : 'badge-error'} chat-flip-type" data-tx-id="${esc(tx.id)}" style="border:none; cursor:pointer;" title="Klik untuk tukar Pengeluaran / Pemasukan">
-                ${tx.type === 'income' ? 'Pemasukan' : 'Pengeluaran'} ⇄
+              <button type="button" class="badge ${badgeCls} chat-flip-type" data-tx-id="${esc(tx.id)}" style="border:none; cursor:pointer;" title="Klik untuk tukar Pengeluaran / Pemasukan / Tabungan">
+                ${txTypeLabel(tx.type)} ⇄
               </button>
               <span class="text-xs muted tabular">${formatDateID(tx.date)}</span>
             </div>
-            <strong class="tabular text-sm ${tx.type === 'income' ? 'text-success' : ''}">
-              ${tx.type === 'income' ? '+' : '-'}${formatRp(tx.amount)}
+            <strong class="tabular text-sm ${amtCls}">
+              ${amtPrefix}${formatRp(tx.amount)}
             </strong>
           </div>
           <div class="font-bold text-sm budget-cat-name">${esc(tx.description)}</div>
           <div class="row-between" style="gap:6px;">
-            <select class="input input-sm chat-tx-cat" data-tx-id="${esc(tx.id)}" style="flex:1; min-width:140px; ${needsCat ? 'border-color:var(--warning);' : ''}">
-              <option value="">-- Pilih Kategori --</option>
+            <select class="input input-sm chat-tx-cat" data-tx-id="${esc(tx.id)}" style="flex:1; min-width:140px; ${needsCat && tx.type !== 'savings' ? 'border-color:var(--warning);' : ''}">
+              <option value="">${tx.type === 'savings' ? '-- Pilih Pos Tabungan --' : '-- Pilih Kategori --'}</option>
               ${cats.map(c => `<option value="${esc(c.id)}" ${tx.categoryId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
             </select>
             <button type="button" class="btn btn-danger-ghost btn-sm chat-undo-tx" data-tx-id="${esc(tx.id)}">Batalkan</button>
@@ -2324,10 +2356,10 @@ function jsonOut(obj) {
       btn.addEventListener('click', () => {
         const tx = state.transactions.find(t => t.id === btn.dataset.txId);
         if (!tx) return;
-        tx.type = tx.type === 'income' ? 'expense' : 'income';
+        tx.type = nextTxType(tx.type);
         tx.categoryId = matchUserCategoryForChat(tx.description, tx.type);
         saveState();
-        showToast(`Diubah jadi ${tx.type === 'income' ? 'Pemasukan' : 'Pengeluaran'}.`);
+        showToast(`Diubah jadi ${txTypeLabel(tx.type)}.`);
         onUpdate();
       });
     });
@@ -2346,14 +2378,28 @@ function jsonOut(obj) {
   // 7. CYCLE METRICS & HELPERS
   // =========================================================================
   function getCycleBudgetData(cycleKey) {
-    if (!state.cycleBudgets[cycleKey]) return { incomeTarget: 0, allocations: {}, isEmpty: true };
-    const allocs = state.cycleBudgets[cycleKey].allocations || {};
-    const total = Object.values(allocs).reduce((a, b) => a + (Number(b) || 0), 0);
-    return { ...state.cycleBudgets[cycleKey], isEmpty: total === 0 && !(state.cycleBudgets[cycleKey].incomeTarget > 0) };
+    if (!state.cycleBudgets[cycleKey]) return { incomeTarget: 0, savingsTarget: 0, allocations: {}, savingsAllocations: {}, isEmpty: true };
+    const b = state.cycleBudgets[cycleKey];
+    const allocs = b.allocations || {};
+    const savAllocs = b.savingsAllocations || {};
+    const total = Object.values(allocs).reduce((a, v) => a + (Number(v) || 0), 0);
+    const totalSav = Object.values(savAllocs).reduce((a, v) => a + (Number(v) || 0), 0);
+    return {
+      ...b,
+      savingsTarget: Number(b.savingsTarget) || 0,
+      savingsAllocations: savAllocs,
+      isEmpty: total === 0 && totalSav === 0 && !(b.incomeTarget > 0) && !(b.savingsTarget > 0)
+    };
   }
 
   function ensureCycleBudget(cycleKey) {
-    if (!state.cycleBudgets[cycleKey]) state.cycleBudgets[cycleKey] = { incomeTarget: 0, allocations: {} };
+    if (!state.cycleBudgets[cycleKey]) {
+      state.cycleBudgets[cycleKey] = { incomeTarget: 0, savingsTarget: 0, allocations: {}, savingsAllocations: {} };
+    } else {
+      if (!state.cycleBudgets[cycleKey].allocations) state.cycleBudgets[cycleKey].allocations = {};
+      if (!state.cycleBudgets[cycleKey].savingsAllocations) state.cycleBudgets[cycleKey].savingsAllocations = {};
+      if (state.cycleBudgets[cycleKey].savingsTarget === undefined) state.cycleBudgets[cycleKey].savingsTarget = 0;
+    }
     return state.cycleBudgets[cycleKey];
   }
 
@@ -2365,7 +2411,7 @@ function jsonOut(obj) {
 
   function getCategoryById(catId, type) {
     if (!catId) return null;
-    const list = type === 'income' ? state.incomeCategories : state.expenseCategories;
+    const list = getCategoryListForType(type);
     return list.find(c => c.id === catId) || null;
   }
 
@@ -2373,6 +2419,7 @@ function jsonOut(obj) {
     const txs = getCycleTransactions(cycleInfo);
     const budgetObj = getCycleBudgetData(cycleInfo.key);
     const allocs = budgetObj.allocations || {};
+    const savAllocs = budgetObj.savingsAllocations || {};
 
     let totalBudget = 0;
     const spentByCat = {};
@@ -2382,18 +2429,72 @@ function jsonOut(obj) {
       spentByCat[cat.id] = 0;
     }
 
-    let totalExpense = 0, totalIncome = 0, uncatExpense = 0, uncatExpenseCount = 0, uncatIncomeCount = 0;
+    const savingsGoals = state.savingsGoals || [];
+    let goalsCycleTargetSum = 0;
+    const savedByGoalCycle = {};
+    for (const g of savingsGoals) {
+      goalsCycleTargetSum += Number(savAllocs[g.id]) || 0;
+      savedByGoalCycle[g.id] = 0;
+    }
+
+    let totalExpense = 0, totalIncome = 0, totalSavings = 0;
+    let uncatExpense = 0, uncatExpenseCount = 0, uncatIncomeCount = 0, uncatSavings = 0, uncatSavingsCount = 0;
     for (const t of txs) {
       const amt = Number(t.amount) || 0;
       if (t.type === 'income') {
         totalIncome += amt;
         if (!t.categoryId) uncatIncomeCount++;
+      } else if (t.type === 'savings') {
+        totalSavings += amt;
+        if (t.categoryId && savedByGoalCycle[t.categoryId] !== undefined) savedByGoalCycle[t.categoryId] += amt;
+        else { uncatSavings += amt; uncatSavingsCount++; }
       } else {
         totalExpense += amt;
         if (t.categoryId && spentByCat[t.categoryId] !== undefined) spentByCat[t.categoryId] += amt;
         else { uncatExpense += amt; uncatExpenseCount++; }
       }
     }
+
+    // All-time savings accumulation per goal (and overall)
+    const savedByGoalAllTime = {};
+    let totalSavingsAllTime = 0;
+    for (const g of savingsGoals) savedByGoalAllTime[g.id] = 0;
+    for (const t of state.transactions) {
+      if (t.type !== 'savings') continue;
+      const amt = Number(t.amount) || 0;
+      totalSavingsAllTime += amt;
+      if (t.categoryId && savedByGoalAllTime[t.categoryId] !== undefined) {
+        savedByGoalAllTime[t.categoryId] += amt;
+      }
+    }
+
+    // If per-goal targets are configured in this cycle, use their sum; otherwise fallback to cycle global savingsTarget
+    const savingsTarget = goalsCycleTargetSum > 0 ? goalsCycleTargetSum : (Number(budgetObj.savingsTarget) || 0);
+    const savingsRemaining = Math.max(0, savingsTarget - totalSavings);
+    const savingsExcess = totalSavings > savingsTarget && savingsTarget > 0 ? totalSavings - savingsTarget : 0;
+    const savingsPct = savingsTarget > 0 ? (totalSavings / savingsTarget) * 100 : (totalSavings > 0 ? 100 : 0);
+    const savingsAchieved = savingsTarget > 0 && totalSavings >= savingsTarget;
+
+    const savingsGoalRows = savingsGoals.map((g, idx) => {
+      const targetCycle = Number(savAllocs[g.id]) || 0;
+      const actualCycle = savedByGoalCycle[g.id] || 0;
+      const pctCycle = targetCycle > 0 ? (actualCycle / targetCycle) * 100 : (actualCycle > 0 ? 100 : 0);
+      const totalTarget = Number(g.totalTarget) || 0;
+      const actualAllTime = savedByGoalAllTime[g.id] || 0;
+      const pctAllTime = totalTarget > 0 ? (actualAllTime / totalTarget) * 100 : 0;
+      return {
+        ...g,
+        color: CHART_COLORS[(g.colorIdx ?? idx) % CHART_COLORS.length],
+        targetCycle,
+        actualCycle,
+        pctCycle,
+        remainingCycle: Math.max(0, targetCycle - actualCycle),
+        achievedCycle: targetCycle > 0 && actualCycle >= targetCycle,
+        totalTarget,
+        actualAllTime,
+        pctAllTime
+      };
+    });
 
     const remainingBudget = totalBudget - totalExpense;
     const budgetUsedPct = totalBudget > 0 ? (totalExpense / totalBudget) * 100 : 0;
@@ -2430,11 +2531,31 @@ function jsonOut(obj) {
     return {
       txs, budgetObj, totalBudget, totalExpense, totalIncome,
       netCashflow: totalIncome - totalExpense,
+      freeCashAfterSavings: totalIncome - totalExpense - totalSavings,
       remainingBudget, budgetUsedPct,
+      totalSavings, totalSavingsAllTime, savingsTarget, savingsTargetFromGoals: goalsCycleTargetSum > 0,
+      savingsRemaining, savingsExcess, savingsPct, savingsAchieved, savingsGoalRows,
+      uncatSavings, uncatSavingsCount,
       uncatExpense, uncatExpenseCount, uncatIncomeCount,
       uncatTotalCount: uncatExpenseCount + uncatIncomeCount,
       daysRemaining, cycleStatus, pacePct, dailySafeSpend, categoryRows
     };
+  }
+
+  function renderSavingsBar(pct, opts = {}) {
+    const large = !!opts.large;
+    const fillPct = Math.min(100, Math.max(0, Number(pct) || 0));
+    const pctLabel = `${Math.round(Number(pct) || 0)}%`;
+    return `
+      <div class="pace-bar-row">
+        <div class="pace-track ${large ? 'pace-track-lg' : ''}" role="progressbar" aria-valuenow="${Math.round(fillPct)}" aria-valuemin="0" aria-valuemax="100">
+          <div class="pace-track-inner">
+            <div class="savings-fill" style="width:${fillPct.toFixed(1)}%;"></div>
+          </div>
+        </div>
+        <span class="pace-pct tabular text-savings">${pctLabel}</span>
+      </div>
+    `;
   }
 
   function renderPaceBar(pctSpent, pacePct, opts = {}) {
@@ -2524,6 +2645,10 @@ function jsonOut(obj) {
   function renderTxIcon(tx, cat) {
     if (tx.type === 'income') {
       return `<span class="cat-icon-badge cat-icon-badge-sm tone-mint" title="Pemasukan" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><line x1="17" y1="7" x2="7" y2="17"/><polyline points="17 17 7 17 7 7"/></svg></span>`;
+    }
+    if (tx.type === 'savings') {
+      if (cat) return renderCategoryIcon(cat, 'sm');
+      return `<span class="cat-icon-badge cat-icon-badge-sm tone-mint" title="Tabungan (Achievement)" aria-hidden="true">${CATEGORY_ICONS.piggy.svg}</span>`;
     }
     if (cat) return renderCategoryIcon(cat, 'sm');
     return `<span class="cat-icon-badge cat-icon-badge-sm tone-honey" title="Belum dikategorikan" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span>`;
@@ -2922,7 +3047,11 @@ function jsonOut(obj) {
 
     const recentHtml = s.txs.slice(0, 6).map(t => {
       const cat = getCategoryById(t.categoryId, t.type);
-      const catChip = cat ? `<span class="badge badge-neutral">${esc(cat.name)}</span>` : `<span class="badge badge-warning">Belum Dikategorikan</span>`;
+      const catChip = t.type === 'savings'
+        ? `<span class="badge badge-savings">${esc(cat ? cat.name : 'Tabungan')}</span>`
+        : (cat ? `<span class="badge badge-neutral">${esc(cat.name)}</span>` : `<span class="badge badge-warning">Belum Dikategorikan</span>`);
+      const amtCls = t.type === 'income' ? 'text-success' : (t.type === 'savings' ? 'text-savings' : '');
+      const amtPrefix = t.type === 'income' ? '+' : (t.type === 'savings' ? '↗ ' : '-');
       return `
         <div class="row-between" style="padding:10px 0; border-bottom:1px solid var(--border); gap:10px;">
           <div class="row" style="align-items:center; gap:10px; min-width:0; flex:1;">
@@ -2935,12 +3064,101 @@ function jsonOut(obj) {
               </div>
             </div>
           </div>
-          <div class="tabular font-bold text-sm ${t.type === 'income' ? 'text-success' : ''}" style="white-space:nowrap;">
-            ${t.type === 'income' ? '+' : '-'}${formatRp(t.amount)}
+          <div class="tabular font-bold text-sm ${amtCls}" style="white-space:nowrap;">
+            ${amtPrefix}${formatRp(t.amount)}
           </div>
         </div>
       `;
     }).join('');
+
+    const savingsBadgeHtml = s.savingsTarget > 0
+      ? (s.savingsAchieved
+        ? `<span class="badge badge-savings">Target Tercapai</span>`
+        : `<span class="badge badge-neutral">Menuju Target</span>`)
+      : (s.totalSavings > 0
+        ? `<span class="badge badge-savings">Tercatat</span>`
+        : `<span class="badge badge-neutral">Belum Diatur</span>`);
+
+    const activeGoalRows = s.savingsGoalRows.filter(g => g.targetCycle > 0 || g.actualCycle > 0 || g.totalTarget > 0 || g.actualAllTime > 0);
+    const savingsGoalsHtml = activeGoalRows.length ? `
+      <div class="savings-goal-list">
+        ${activeGoalRows.map(g => {
+          const allTimeLine = g.totalTarget > 0
+            ? `Akumulasi: <strong class="text-savings">${formatRp(g.actualAllTime)}</strong> / ${formatRp(g.totalTarget)} (${Math.round(g.pctAllTime)}%)`
+            : (g.actualAllTime > 0 ? `Akumulasi total: <strong class="text-savings">${formatRp(g.actualAllTime)}</strong>` : '');
+          return `
+            <div class="savings-goal-item">
+              <div class="row-between" style="gap:8px; align-items:center;">
+                <div class="row" style="gap:8px; min-width:0; flex:1;">
+                  ${renderCategoryIcon(g, 'sm')}
+                  <div style="min-width:0; flex:1;">
+                    <div class="font-bold text-xs budget-cat-name">${esc(g.name)}</div>
+                    ${allTimeLine ? `<div class="text-xs muted tabular" style="font-size:11px;">${allTimeLine}</div>` : ''}
+                  </div>
+                </div>
+                ${g.achievedCycle
+                  ? `<span class="badge badge-savings" style="font-size:10.5px;">Tercapai</span>`
+                  : (g.targetCycle > 0 ? `<span class="text-xs muted tabular">Kurang ${formatRp(g.remainingCycle)}</span>` : '')}
+              </div>
+              ${(g.targetCycle > 0 || g.actualCycle > 0) ? renderSavingsBar(g.pctCycle) : ''}
+              <div class="row-between text-xs muted tabular">
+                <span>Realisasi: <strong style="color:var(--text);">${formatRp(g.actualCycle)}</strong></span>
+                <span>Target siklus: <strong style="color:var(--text);">${formatRp(g.targetCycle)}</strong></span>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    ` : '';
+
+    const savingsAchievementCardHtml = `
+      <div class="savings-card">
+        <div class="savings-card-head">
+          <div class="savings-title-group">
+            <span class="cat-icon-badge cat-icon-badge-sm tone-mint" aria-hidden="true">${CATEGORY_ICONS.piggy.svg}</span>
+            <div style="min-width:0;">
+              <div class="row" style="gap:6px; flex-wrap:wrap; align-items:center;">
+                <h2 class="h2" style="font-size:15px;">Achievement Tabungan</h2>
+                ${savingsBadgeHtml}
+              </div>
+              <div class="text-xs muted">Bukan bagian dari pengeluaran · Dana yang disisihkan siklus ${esc(cycle.label)}</div>
+            </div>
+          </div>
+          <div class="row-wrap" style="gap:6px;">
+            <button type="button" id="btn-quick-add-savings" class="btn btn-primary btn-sm">+ Setor</button>
+            <button type="button" id="btn-edit-savings-link" class="btn btn-secondary btn-sm">Atur Target</button>
+          </div>
+        </div>
+
+        <div class="savings-values">
+          <div style="min-width:0;">
+            <div class="kpi-label">Realisasi Nabung</div>
+            <div class="savings-hero-val tabular text-savings">${formatRp(s.totalSavings)}</div>
+          </div>
+          <div class="savings-val-col-right" style="min-width:0;">
+            <div class="kpi-label">Target Nabung</div>
+            <div class="savings-hero-val tabular">${formatRp(s.savingsTarget)}</div>
+          </div>
+        </div>
+
+        ${(s.savingsTarget > 0 || s.totalSavings > 0) ? renderSavingsBar(s.savingsPct, { large: true }) : ''}
+
+        <div class="row-between text-xs muted tabular" style="gap:8px; flex-wrap:wrap;">
+          <span>
+            ${s.savingsTarget > 0
+              ? (s.savingsAchieved
+                ? (s.savingsExcess > 0 ? `Mantap! Melebihi target <strong class="text-savings">+${formatRp(s.savingsExcess)}</strong>` : 'Target tabungan siklus ini tercapai.')
+                : `Sisa target siklus: <strong style="color:var(--text);">${formatRp(s.savingsRemaining)}</strong>`)
+              : 'Atur target tabungan siklus ini agar progres achievement terlihat.'}
+          </span>
+          <span>
+            ${s.totalSavingsAllTime > 0 ? `Total terkumpul: <strong class="text-savings">${formatRp(s.totalSavingsAllTime)}</strong>` : ''}
+          </span>
+        </div>
+
+        ${savingsGoalsHtml}
+      </div>
+    `;
 
     const heroOver = s.remainingBudget < 0;
     const heroPct = s.totalBudget > 0 ? s.budgetUsedPct : (s.totalExpense > 0 ? 100 : 0);
@@ -2980,6 +3198,8 @@ function jsonOut(obj) {
           </div>
         </div>
 
+        ${savingsAchievementCardHtml}
+
         ${insightCardHtml}
 
         <div class="two-col">
@@ -2991,7 +3211,7 @@ function jsonOut(obj) {
           <div class="card card-pad">
             <div class="kpi-label">Pemasukan Tercatat</div>
             <div class="kpi-value tabular text-success">${formatRp(s.totalIncome)}</div>
-            <div class="kpi-sub tabular">Arus kas bersih: <strong style="color:var(--text);">${formatRp(s.netCashflow, true)}</strong></div>
+            <div class="kpi-sub tabular">Sisa bersih setelah nabung: <strong style="color:var(--text);">${formatRp(s.freeCashAfterSavings, true)}</strong></div>
           </div>
         </div>
 
@@ -3043,7 +3263,7 @@ function jsonOut(obj) {
   // =========================================================================
   function renderBudgetTab(cycle, s) {
     const incomeTarget = s.budgetObj.incomeTarget || 0;
-    const unallocated = incomeTarget - s.totalBudget;
+    const unallocated = incomeTarget - s.totalBudget - s.savingsTarget;
 
     const rowsHtml = s.categoryRows.map(cat => {
       const sharePct = incomeTarget > 0 ? ((cat.budget / incomeTarget) * 100).toFixed(1) : '0.0';
@@ -3081,6 +3301,42 @@ function jsonOut(obj) {
       `;
     }).join('');
 
+    const savingsRowsHtml = s.savingsGoalRows.map(g => {
+      const sharePct = incomeTarget > 0 ? ((g.targetCycle / incomeTarget) * 100).toFixed(1) : '0.0';
+      return `
+        <div class="surface-subtle budget-cat-card">
+          <div class="budget-cat-head">
+            <div class="budget-cat-title-wrap" style="align-items:center; gap:10px;">
+              ${renderCategoryIcon(g, 'md')}
+              <div style="min-width:0; flex:1;">
+                <div class="font-bold text-sm budget-cat-name">${esc(g.name)}</div>
+                <div class="text-xs muted tabular">${g.totalTarget > 0 ? `Target akumulasi: ${formatRp(g.totalTarget)} · Terkumpul: ${formatRp(g.actualAllTime)} (${Math.round(g.pctAllTime)}%)` : (g.actualAllTime > 0 ? `Terkumpul total: ${formatRp(g.actualAllTime)}` : 'Pos tabungan (bukan pengeluaran)')}</div>
+              </div>
+            </div>
+            <div class="row" style="gap:2px; flex-shrink:0;">
+              <button class="btn btn-ghost btn-icon edit-sav-btn" data-sav-id="${esc(g.id)}" title="Edit pos tabungan">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
+              </button>
+              <button class="btn btn-danger-ghost btn-icon delete-sav-btn" data-sav-id="${esc(g.id)}" title="Hapus pos tabungan">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path></svg>
+              </button>
+            </div>
+          </div>
+          ${(g.targetCycle > 0 || g.actualCycle > 0) ? renderSavingsBar(g.pctCycle) : ''}
+          <div class="budget-cat-foot">
+            <div class="row-wrap text-xs muted tabular" style="gap:6px;">
+              <span>Realisasi siklus: <strong class="text-savings">${formatRp(g.actualCycle)}</strong></span>
+              <span class="badge ${g.achievedCycle ? 'badge-savings' : 'badge-neutral'}">${g.achievedCycle ? 'Tercapai' : `${sharePct}% gaji`}</span>
+            </div>
+            <div class="input-prefix-wrap budget-cat-input-wrap">
+              <span class="input-prefix">Rp</span>
+              <input type="text" inputmode="numeric" class="input input-with-prefix tabular budget-sav-input" data-sav-id="${esc(g.id)}" value="${g.targetCycle ? g.targetCycle.toLocaleString('id-ID') : ''}" placeholder="0" />
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+
     const incCatChips = state.incomeCategories.map(ic => `
       <span class="badge badge-neutral" style="padding:5px 10px; font-size:12px;">
         <span>${esc(ic.name)}</span>
@@ -3095,12 +3351,12 @@ function jsonOut(obj) {
           <div class="row-between">
             <div>
               <h2 class="h2">Rencana Anggaran — ${esc(cycle.label)}</h2>
-              <div class="text-xs muted">Isi target pemasukan gajian ${formatDateID(cycle.start)}, lalu buat kategori budget Anda sendiri di bawah.</div>
+              <div class="text-xs muted">Isi target pemasukan gajian ${formatDateID(cycle.start)}, lalu atur budget pengeluaran &amp; target tabungan terpisah.</div>
             </div>
             <button id="btn-copy-prev-budget" class="btn btn-secondary btn-sm">Salin dari Siklus Lalu</button>
           </div>
 
-          <div class="three-col">
+          <div class="four-col">
             <div class="surface-subtle stack-xs" style="padding:12px 14px;">
               <label for="input-income-target" class="text-xs muted font-bold">Target Gaji / Pemasukan</label>
               <div class="input-prefix-wrap">
@@ -3109,15 +3365,80 @@ function jsonOut(obj) {
               </div>
             </div>
             <div class="surface-subtle stack-xs" style="padding:12px 14px;">
-              <div class="text-xs muted">Total Dialokasikan</div>
-              <div id="budget-total-allocated" class="kpi-value tabular" style="font-size:18px; margin:0;">${formatRp(s.totalBudget)}</div>
-              <div class="text-xs muted tabular">${incomeTarget > 0 ? ((s.totalBudget / incomeTarget) * 100).toFixed(1) : '0.0'}% dari target pemasukan</div>
+              <div class="text-xs muted">Budget Pengeluaran</div>
+              <div id="budget-total-allocated" class="kpi-value tabular" style="font-size:17px; margin:0;">${formatRp(s.totalBudget)}</div>
+              <div class="text-xs muted tabular">${incomeTarget > 0 ? ((s.totalBudget / incomeTarget) * 100).toFixed(1) : '0.0'}% dari gaji</div>
+            </div>
+            <div class="surface-subtle stack-xs" style="padding:12px 14px;">
+              <div class="text-xs muted">Target Tabungan</div>
+              <div id="budget-total-savings" class="kpi-value tabular text-savings" style="font-size:17px; margin:0;">${formatRp(s.savingsTarget)}</div>
+              <div class="text-xs muted tabular">${incomeTarget > 0 ? ((s.savingsTarget / incomeTarget) * 100).toFixed(1) : '0.0'}% dari gaji</div>
             </div>
             <div class="surface-subtle stack-xs" style="padding:12px 14px;">
               <div class="text-xs muted">Belum Dialokasikan</div>
-              <div id="budget-unallocated" class="kpi-value tabular ${unallocated < 0 ? 'text-error' : 'text-success'}" style="font-size:18px; margin:0;">${formatRp(unallocated)}</div>
-              <div class="text-xs muted">${unallocated < 0 ? 'Budget melebihi target pemasukan!' : 'Sisa dana belum dibagi ke pos'}</div>
+              <div id="budget-unallocated" class="kpi-value tabular ${unallocated < 0 ? 'text-error' : 'text-success'}" style="font-size:17px; margin:0;">${formatRp(unallocated)}</div>
+              <div class="text-xs muted">${unallocated < 0 ? 'Alokasi melebihi gaji!' : 'Sisa belum dibagi'}</div>
             </div>
+          </div>
+        </div>
+
+        <!-- Dedicated Savings Targets & Achievement Section -->
+        <div id="budget-savings-section" class="savings-card stack-sm">
+          <div class="row-between" style="flex-wrap:wrap; gap:8px;">
+            <div>
+              <h3 class="h3">Target Tabungan (Achievement)</h3>
+              <div class="text-xs muted">Tabungan <strong>tidak dihitung sebagai pengeluaran</strong>. Tetapkan target global atau pecah ke beberapa pos tabungan.</div>
+            </div>
+            ${s.savingsGoalRows.length > 0 ? `<button id="btn-save-savings-targets" class="btn btn-primary btn-sm">Simpan Target Tabungan</button>` : ''}
+          </div>
+
+          <div class="two-col" style="gap:10px;">
+            <div class="surface-subtle stack-xs" style="padding:12px 14px; background:var(--surface);">
+              <label for="input-savings-target" class="text-xs muted font-bold">Target Nabung Siklus Ini (Global)</label>
+              <div class="input-prefix-wrap">
+                <span class="input-prefix">Rp</span>
+                <input id="input-savings-target" type="text" inputmode="numeric" class="input input-with-prefix tabular" value="${s.budgetObj.savingsTarget ? s.budgetObj.savingsTarget.toLocaleString('id-ID') : ''}" placeholder="0" ${s.savingsTargetFromGoals ? 'disabled title="Otomatis dijumlah dari pos tabungan di bawah"' : ''} />
+              </div>
+              <div class="text-xs muted">${s.savingsTargetFromGoals ? 'Otomatis dijumlah dari target pos tabungan di bawah.' : 'Dipakai jika belum mengisi target per pos tabungan.'}</div>
+            </div>
+            <div class="surface-subtle stack-xs" style="padding:12px 14px; background:var(--surface);">
+              <div class="text-xs muted">Realisasi Nabung Siklus Ini</div>
+              <div class="kpi-value tabular text-savings" style="font-size:18px; margin:0;">${formatRp(s.totalSavings)}</div>
+              <div class="text-xs muted tabular">${s.savingsTarget > 0 ? `${Math.round(s.savingsPct)}% dari target ${formatRp(s.savingsTarget)}` : (s.totalSavingsAllTime > 0 ? `Akumulasi total: ${formatRp(s.totalSavingsAllTime)}` : 'Belum ada setoran siklus ini')}</div>
+            </div>
+          </div>
+
+          <form id="form-quick-add-savings" class="stack-sm">
+            <div class="savings-add-grid">
+              <div class="stack-xs">
+                <label for="quick-sav-name" class="text-xs muted font-bold">Nama Pos Tabungan</label>
+                <input id="quick-sav-name" type="text" required class="input" placeholder="Misal: Dana Darurat, Liburan, Investasi..." />
+              </div>
+              <div class="stack-xs">
+                <label for="quick-sav-cycle" class="text-xs muted font-bold">Target Siklus Ini (Rp)</label>
+                <div class="input-prefix-wrap">
+                  <span class="input-prefix">Rp</span>
+                  <input id="quick-sav-cycle" type="text" inputmode="numeric" class="input input-with-prefix tabular" placeholder="0" />
+                </div>
+              </div>
+              <div class="stack-xs">
+                <label for="quick-sav-total" class="text-xs muted font-bold">Target Akumulasi (Opsional)</label>
+                <div class="input-prefix-wrap">
+                  <span class="input-prefix">Rp</span>
+                  <input id="quick-sav-total" type="text" inputmode="numeric" class="input input-with-prefix tabular" placeholder="0" />
+                </div>
+              </div>
+              <button type="submit" class="btn btn-primary savings-add-btn" style="height:39px;">+ Tambah Pos</button>
+            </div>
+          </form>
+
+          <div class="stack-sm">
+            ${savingsRowsHtml || `
+              <div class="surface-subtle stack-xs" style="padding:16px; text-align:center; align-items:center; background:var(--surface);">
+                <div class="text-xs muted">Belum ada pos tabungan khusus. Anda bisa cukup mengisi Target Nabung Global di atas, atau membuat pos seperti Dana Darurat / Investasi.</div>
+                <button type="button" id="btn-load-savings-template" class="btn btn-secondary btn-sm">Pakai contoh pos tabungan</button>
+              </div>
+            `}
           </div>
         </div>
 
@@ -3125,7 +3446,7 @@ function jsonOut(obj) {
         <div class="card card-pad stack-sm">
           <div class="row-between">
             <div>
-              <h3 class="h3">Buat Kategori Budget Sendiri</h3>
+              <h3 class="h3">Buat Kategori Budget Pengeluaran</h3>
               <div class="text-xs muted">Ketik nama kategori &amp; nominal budget langsung di sini — simbol otomatis menyesuaikan atau pilih sendiri.</div>
             </div>
           </div>
@@ -3140,9 +3461,9 @@ function jsonOut(obj) {
                 <select id="quick-cat-group" class="input">
                   <option value="Kebutuhan Pokok">Kebutuhan Pokok</option>
                   <option value="Tagihan Rutin">Tagihan Rutin</option>
-                  <option value="Tabungan">Tabungan / Investasi</option>
                   <option value="Gaya Hidup">Gaya Hidup / Hiburan</option>
                   <option value="Keluarga">Keluarga / Sosial</option>
+                  <option value="Proteksi">Proteksi / Kesehatan</option>
                   <option value="Lainnya">Lainnya</option>
                 </select>
               </div>
@@ -3165,14 +3486,14 @@ function jsonOut(obj) {
         <!-- Category Allocation List -->
         <div class="card card-pad stack-sm">
           <div class="row-between">
-            <h3 class="h3">Pos Anggaran Anda (${state.expenseCategories.length} Kategori)</h3>
+            <h3 class="h3">Pos Anggaran Pengeluaran (${state.expenseCategories.length} Kategori)</h3>
             ${state.expenseCategories.length > 0 ? `<button id="btn-save-budget" class="btn btn-primary btn-sm">Simpan Perubahan Budget</button>` : ''}
           </div>
           <div class="stack-sm">
             ${rowsHtml || `
               <div class="surface-subtle stack-sm" style="padding:24px; text-align:center; align-items:center;">
                 <div class="text-sm font-bold">Belum ada kategori anggaran</div>
-                <div class="text-xs muted" style="max-width:420px;">Gunakan formulir <strong>Buat Kategori Budget Sendiri</strong> di atas untuk menambahkan kategori sesuai kebutuhan Anda (misal: Makan, Kos, Transport, Cicilan, Tabungan).</div>
+                <div class="text-xs muted" style="max-width:420px;">Gunakan formulir <strong>Buat Kategori Budget Pengeluaran</strong> di atas untuk menambahkan kategori sesuai kebutuhan Anda (misal: Makan, Kos, Transport, Cicilan).</div>
                 <button id="btn-load-optional-template" class="btn btn-secondary btn-sm">Atau pakai contoh kategori umum (opsional)</button>
               </div>
             `}
@@ -3206,11 +3527,12 @@ function jsonOut(obj) {
         const wStart = addDays(cycle.start, (weekNum - 1) * 7);
         const wEndRaw = addDays(cycle.start, weekNum * 7 - 1);
         const wEnd = wEndRaw > cycle.end ? cycle.end : wEndRaw;
-        groupsMap.set(weekNum, { weekNum, start: wStart, end: wEnd, items: [], expense: 0, income: 0 });
+        groupsMap.set(weekNum, { weekNum, start: wStart, end: wEnd, items: [], expense: 0, income: 0, savings: 0 });
       }
       const g = groupsMap.get(weekNum);
       g.items.push(t);
       if (t.type === 'income') g.income += t.amount;
+      else if (t.type === 'savings') g.savings += t.amount;
       else g.expense += t.amount;
     }
     return Array.from(groupsMap.values()).sort((a, b) => b.weekNum - a.weekNum);
@@ -3237,6 +3559,9 @@ function jsonOut(obj) {
       <optgroup label="Kategori Pengeluaran">
         ${state.expenseCategories.map(c => `<option value="${esc(c.id)}" ${txFilters.category === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
       </optgroup>
+      <optgroup label="Pos Tabungan (Achievement)">
+        ${(state.savingsGoals || []).map(c => `<option value="${esc(c.id)}" ${txFilters.category === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+      </optgroup>
       <optgroup label="Kategori Pemasukan">
         ${state.incomeCategories.map(c => `<option value="${esc(c.id)}" ${txFilters.category === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
       </optgroup>
@@ -3244,6 +3569,7 @@ function jsonOut(obj) {
 
     const fExp = filtered.filter(t => t.type === 'expense').reduce((a, b) => a + b.amount, 0);
     const fInc = filtered.filter(t => t.type === 'income').reduce((a, b) => a + b.amount, 0);
+    const fSav = filtered.filter(t => t.type === 'savings').reduce((a, b) => a + b.amount, 0);
     const isFiltering = Boolean(txFilters.search.trim() || txFilters.type !== 'all' || txFilters.category !== 'all');
     const weeks = groupTransactionsByCycleWeek(filtered, cycle);
 
@@ -3254,9 +3580,12 @@ function jsonOut(obj) {
         : (txWeekOpenMap[wkKey] !== undefined ? txWeekOpenMap[wkKey] : idx === 0);
 
       const itemsHtml = w.items.map(t => {
-        const cats = t.type === 'income' ? state.incomeCategories : state.expenseCategories;
+        const cats = getCategoryListForType(t.type);
         const cat = getCategoryById(t.categoryId, t.type);
-        const needsCat = !t.categoryId;
+        const needsCat = !t.categoryId && t.type !== 'savings';
+        const amtCls = t.type === 'income' ? 'text-success' : (t.type === 'savings' ? 'text-savings' : '');
+        const amtPrefix = t.type === 'income' ? '+' : (t.type === 'savings' ? '↗ ' : '-');
+        const placeholderOpt = t.type === 'savings' ? '-- Pos Tabungan (Umum) --' : '-- Pilih Kategori --';
         return `
           <div class="tx-row" data-tx-row="${esc(t.id)}">
             <div class="tx-row-top">
@@ -3264,14 +3593,15 @@ function jsonOut(obj) {
               <div style="min-width:0; flex:1;" title="${esc(t.rawDescription || t.description)}">
                 <div class="font-bold text-sm budget-cat-name">${esc(t.description)}</div>
               </div>
-              <div class="tabular font-bold text-sm ${t.type === 'income' ? 'text-success' : ''}" style="white-space:nowrap; flex-shrink:0;">
-                ${t.type === 'income' ? '+' : '-'}${formatRp(t.amount)}
+              <div class="tabular font-bold text-sm ${amtCls}" style="white-space:nowrap; flex-shrink:0;">
+                ${amtPrefix}${formatRp(t.amount)}
               </div>
             </div>
             <div class="tx-row-bottom">
               <span class="text-xs muted tabular" style="white-space:nowrap;">${formatDateID(t.date)}</span>
+              ${t.type === 'savings' ? `<span class="badge badge-savings" style="font-size:10.5px; padding:2px 6px;">Tabungan</span>` : ''}
               <select class="input input-sm tx-cat-select inline-tx-cat" style="${needsCat ? 'border-color:var(--warning); font-weight:600;' : ''}" data-tx-id="${esc(t.id)}" aria-label="Kategori ${esc(t.description)}">
-                <option value="">-- Pilih Kategori --</option>
+                <option value="">${placeholderOpt}</option>
                 ${cats.map(c => `<option value="${esc(c.id)}" ${t.categoryId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
               </select>
               <div class="row" style="gap:2px; flex-shrink:0;">
@@ -3301,6 +3631,7 @@ function jsonOut(obj) {
               <div class="text-right tabular">
                 ${w.expense > 0 ? `<div class="font-bold text-xs">-${formatRp(w.expense)}</div>` : ''}
                 ${w.income > 0 ? `<div class="font-bold text-xs text-success">+${formatRp(w.income)}</div>` : ''}
+                ${w.savings > 0 ? `<div class="font-bold text-xs text-savings">↗ ${formatRp(w.savings)}</div>` : ''}
               </div>
               <svg class="tx-week-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
             </div>
@@ -3320,6 +3651,7 @@ function jsonOut(obj) {
             <select id="tx-filter-type" class="input input-sm" style="width:auto;">
               <option value="all" ${txFilters.type === 'all' ? 'selected' : ''}>Semua Tipe</option>
               <option value="expense" ${txFilters.type === 'expense' ? 'selected' : ''}>Pengeluaran</option>
+              <option value="savings" ${txFilters.type === 'savings' ? 'selected' : ''}>Tabungan</option>
               <option value="income" ${txFilters.type === 'income' ? 'selected' : ''}>Pemasukan</option>
             </select>
             <select id="tx-filter-cat" class="input input-sm" style="width:auto;">${catFilterOptions}</select>
@@ -3329,9 +3661,10 @@ function jsonOut(obj) {
               <button type="button" id="btn-open-desc-rules" class="btn btn-secondary btn-sm" title="Atur kamus kode mutasi jadi nama transaksi yang jelas">Kamus Nama${(state.descriptionRules || []).length ? ` (${state.descriptionRules.length})` : ''}</button>
               <button type="button" id="btn-open-mp-crosscheck" class="btn btn-secondary btn-sm" title="Cocokkan transaksi Tokopedia & Shopee dengan daftar item pesanan">Cek Item Tokped/Shopee</button>
             </div>
-            <div class="row text-xs tabular muted">
+            <div class="row-wrap text-xs tabular muted" style="gap:8px;">
               <span>${filtered.length} item</span>
               ${fInc > 0 ? `<span class="text-success font-bold">+${formatRp(fInc)}</span>` : ''}
+              ${fSav > 0 ? `<span class="text-savings font-bold">↗ ${formatRp(fSav)}</span>` : ''}
               <span class="font-bold" style="color:var(--text);">-${formatRp(fExp)}</span>
             </div>
           </div>
@@ -3389,29 +3722,33 @@ function jsonOut(obj) {
 
         <div class="imp-card-list">
           ${importStaging.map(r => {
-            const cats = r.type === 'income' ? state.incomeCategories : state.expenseCategories;
+            const cats = getCategoryListForType(r.type);
             const cat = getCategoryById(r.categoryId, r.type);
             const needsCat = !r.categoryId;
+            const badgeCls = r.type === 'income' ? 'badge-success' : (r.type === 'savings' ? 'badge-savings' : 'badge-error');
+            const shortLbl = r.type === 'income' ? 'Masuk' : (r.type === 'savings' ? 'Tabung' : 'Keluar');
+            const amtCls = r.type === 'income' ? 'text-success' : (r.type === 'savings' ? 'text-savings' : '');
+            const amtPrefix = r.type === 'income' ? '+' : (r.type === 'savings' ? '↗ ' : '-');
             return `
               <div class="surface-subtle imp-card ${!r.selected ? 'imp-card-muted' : ''}" data-card-id="${esc(r.tempId)}">
                 <div class="imp-card-top">
                   <input type="checkbox" class="imp-row-check" data-temp-id="${esc(r.tempId)}" ${r.selected ? 'checked' : ''} aria-label="Pilih transaksi" />
                   <span class="imp-card-icon" data-icon-for="${esc(r.tempId)}">${renderTxIcon(r, cat)}</span>
                   <input type="text" class="input input-sm imp-desc-input" style="flex:1; min-width:0;" data-temp-id="${esc(r.tempId)}" value="${esc(r.description)}" title="${esc(r.rawDescription)}" />
-                  <strong class="tabular text-sm ${r.type === 'income' ? 'text-success' : ''}" style="white-space:nowrap;">
-                    ${r.type === 'income' ? '+' : '-'}${formatRp(r.amount)}
+                  <strong class="tabular text-sm ${amtCls}" style="white-space:nowrap;">
+                    ${amtPrefix}${formatRp(r.amount)}
                   </strong>
                 </div>
                 <div class="imp-card-bottom">
                   <div class="row" style="gap:6px; flex-shrink:0;">
                     <span class="text-xs muted tabular">${formatDateID(r.date)}</span>
                     ${r.isDuplicate ? `<span class="badge badge-warning">Duplikat</span>` : ''}
-                    <button type="button" class="badge ${r.type === 'income' ? 'badge-success' : 'badge-error'} imp-toggle-type" style="border:none; cursor:pointer; padding:4px 8px;" data-temp-id="${esc(r.tempId)}" title="Klik untuk tukar Pengeluaran / Pemasukan">
-                      ${r.type === 'income' ? 'Masuk' : 'Keluar'} ⇄
+                    <button type="button" class="badge ${badgeCls} imp-toggle-type" style="border:none; cursor:pointer; padding:4px 8px;" data-temp-id="${esc(r.tempId)}" title="Klik untuk tukar Pengeluaran / Pemasukan / Tabungan">
+                      ${shortLbl} ⇄
                     </button>
                   </div>
-                  <select class="input input-sm imp-cat-select" style="flex:1; min-width:140px; ${needsCat ? 'border-color:var(--warning);' : ''}" data-temp-id="${esc(r.tempId)}">
-                    <option value="">-- Pilih Kategori --</option>
+                  <select class="input input-sm imp-cat-select" style="flex:1; min-width:140px; ${needsCat && r.type !== 'savings' ? 'border-color:var(--warning);' : ''}" data-temp-id="${esc(r.tempId)}">
+                    <option value="">${r.type === 'savings' ? '-- Pos Tabungan (Umum) --' : '-- Pilih Kategori --'}</option>
                     ${cats.map(c => `<option value="${esc(c.id)}" ${r.categoryId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
                   </select>
                 </div>
@@ -3677,7 +4014,7 @@ function jsonOut(obj) {
     });
   }
 
-  function openTransactionModal(txId = null, initialMode = 'chat') {
+  function openTransactionModal(txId = null, initialMode = 'chat', initialType = 'expense') {
     const existing = txId ? state.transactions.find(t => t.id === txId) : null;
     let activeMode = existing ? 'manual' : initialMode;
 
@@ -3685,7 +4022,7 @@ function jsonOut(obj) {
       const cycle = getCycleInfo(selectedCycle.year, selectedCycle.month);
       const today = todayISO();
       const defaultDate = existing ? existing.date : (today >= cycle.start && today <= cycle.end ? today : cycle.start);
-      const initType = existing ? existing.type : 'expense';
+      const initType = existing ? existing.type : (initialType || 'expense');
 
       const modeSwitcher = existing ? '' : `
         <div class="modal-mode-tabs">
@@ -3711,8 +4048,8 @@ function jsonOut(obj) {
         }).join('') : `
           <div class="chat-bubble-row bot">
             <div class="chat-msg-bot">
-              <div>Halo! Ketik pemasukan atau pengeluaran seperti chat biasa, lalu tekan <strong>Enter</strong>:</div>
-              <div class="text-xs muted">Contoh: <strong>gajian 9,6juta</strong>, <strong>beli kopi 50rb</strong>, <strong>kemarin bensin 100k</strong>, atau <strong>sisa budget</strong>.</div>
+              <div>Halo! Ketik pemasukan, pengeluaran, atau tabungan seperti chat biasa, lalu tekan <strong>Enter</strong>:</div>
+              <div class="text-xs muted">Contoh: <strong>gajian 9,6juta</strong>, <strong>beli kopi 50rb</strong>, <strong>nabung 500rb</strong>, atau <strong>sisa budget</strong>.</div>
             </div>
           </div>
         `;
@@ -3728,6 +4065,7 @@ function jsonOut(obj) {
             <div class="chat-chips">
               <button type="button" class="chat-chip" data-sample="gajian 9,6juta">gajian 9,6juta</button>
               <button type="button" class="chat-chip" data-sample="beli kopi 50rb">beli kopi 50rb</button>
+              <button type="button" class="chat-chip" data-sample="nabung 500rb">nabung 500rb</button>
               <button type="button" class="chat-chip" data-sample="sisa budget">sisa budget</button>
             </div>
             <form id="form-modal-chat" class="quick-chat-bar">
@@ -3768,7 +4106,7 @@ function jsonOut(obj) {
         openModal(`
           <div class="stack-sm">
             <div class="row-between">
-              <h3 class="h2">${existing ? 'Edit Transaksi' : 'Catat Transaksi'}</h3>
+              <h3 class="h2">${existing ? 'Edit Transaksi' : (initType === 'savings' ? 'Setor Tabungan' : 'Catat Transaksi')}</h3>
               <button type="button" id="modal-close-x" class="btn btn-ghost btn-icon">✕</button>
             </div>
             ${modeSwitcher}
@@ -3781,6 +4119,10 @@ function jsonOut(obj) {
                 <label class="type-option">
                   <input type="radio" name="txType" value="income" ${initType === 'income' ? 'checked' : ''} />
                   <div class="type-option-box">Pemasukan</div>
+                </label>
+                <label class="type-option">
+                  <input type="radio" name="txType" value="savings" ${initType === 'savings' ? 'checked' : ''} />
+                  <div class="type-option-box">Tabungan</div>
                 </label>
               </div>
 
@@ -3796,13 +4138,13 @@ function jsonOut(obj) {
               </div>
 
               <div class="stack-xs">
-                <label class="text-xs muted font-bold">Kategori Anggaran</label>
+                <label id="tx-cat-label" class="text-xs muted font-bold">${initType === 'savings' ? 'Pos / Tujuan Tabungan' : 'Kategori Anggaran'}</label>
                 <select id="tx-category" class="input"></select>
               </div>
 
               <div class="stack-xs">
                 <label class="text-xs muted font-bold">Keterangan / Catatan</label>
-                <input id="tx-desc" type="text" required class="input" value="${esc(existing ? existing.description : '')}" placeholder="Misal: Makan siang, Bayar kos, Gaji..." />
+                <input id="tx-desc" type="text" required class="input" value="${esc(existing ? existing.description : '')}" placeholder="${initType === 'savings' ? 'Misal: Setor dana darurat, Nabung Bibit...' : 'Misal: Makan siang, Bayar kos, Gaji...'}" />
               </div>
 
               <div class="row" style="justify-content:flex-end; padding-top:6px;">
@@ -3816,12 +4158,20 @@ function jsonOut(obj) {
         wireDateInput('tx-date');
 
         const catSelect = document.getElementById('tx-category');
+        const catLabel = document.getElementById('tx-cat-label');
+        const descInput = document.getElementById('tx-desc');
         function populateCats(type, selectedId) {
-          const list = type === 'income' ? state.incomeCategories : state.expenseCategories;
-          catSelect.innerHTML = `<option value="">-- Belum Dikategorikan --</option>` +
+          const list = getCategoryListForType(type);
+          const placeholder = type === 'savings' ? '-- Pos Tabungan (Umum) --' : '-- Belum Dikategorikan --';
+          if (catLabel) catLabel.textContent = type === 'savings' ? 'Pos / Tujuan Tabungan' : 'Kategori Anggaran';
+          if (descInput) descInput.placeholder = type === 'savings' ? 'Misal: Setor dana darurat, Nabung Bibit...' : 'Misal: Makan siang, Bayar kos, Gaji...';
+          catSelect.innerHTML = `<option value="">${placeholder}</option>` +
             list.map(c => `<option value="${esc(c.id)}" ${selectedId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
         }
-        populateCats(initType, existing ? existing.categoryId : (initType === 'expense' ? state.expenseCategories[0]?.id : state.incomeCategories[0]?.id));
+        const defaultSelectedCat = existing
+          ? existing.categoryId
+          : (initType === 'expense' ? state.expenseCategories[0]?.id : (initType === 'income' ? state.incomeCategories[0]?.id : (state.savingsGoals[0]?.id || '')));
+        populateCats(initType, defaultSelectedCat);
 
         document.querySelectorAll('input[name="txType"]').forEach(r => {
           r.addEventListener('change', (e) => populateCats(e.target.value, ''));
@@ -4220,6 +4570,68 @@ function jsonOut(obj) {
     });
   }
 
+  function openSavingsGoalModal(savId) {
+    const existing = (state.savingsGoals || []).find(g => g.id === savId);
+    if (!existing) return;
+    openModal(`
+      <div class="stack-sm">
+        <div class="row-between">
+          <h3 class="h2">Edit Pos Tabungan</h3>
+          <button type="button" id="modal-close-x" class="btn btn-ghost btn-icon">✕</button>
+        </div>
+        <form id="form-sav-goal" class="stack-sm">
+          <div class="stack-xs">
+            <label class="text-xs muted font-bold">Nama Pos Tabungan</label>
+            <input id="sav-name" type="text" required class="input" value="${esc(existing.name)}" />
+          </div>
+          <div class="stack-xs">
+            <label class="text-xs muted font-bold">Target Akumulasi Total (Opsional, Rp)</label>
+            <div class="input-prefix-wrap">
+              <span class="input-prefix">Rp</span>
+              <input id="sav-total-target" type="text" inputmode="numeric" class="input input-with-prefix tabular" value="${existing.totalTarget ? Number(existing.totalTarget).toLocaleString('id-ID') : ''}" placeholder="0" />
+            </div>
+          </div>
+          <div class="stack-xs">
+            <label class="text-xs muted font-bold">Simbol Pos Tabungan</label>
+            ${renderIconPicker(existing.icon || 'piggy', 'sav-icon')}
+          </div>
+          <div class="stack-xs">
+            <label class="text-xs muted font-bold">Kata Kunci Saran Otomatis (pisahkan koma)</label>
+            <input id="sav-kw" type="text" class="input input-sm" value="${esc((existing.keywords || []).join(', '))}" placeholder="bibit, dana darurat, emas" />
+          </div>
+          <div class="row" style="justify-content:flex-end; padding-top:6px;">
+            <button type="button" id="modal-cancel" class="btn btn-secondary">Batal</button>
+            <button type="submit" class="btn btn-primary">Simpan</button>
+          </div>
+        </form>
+      </div>
+    `);
+    wireIconPicker(document.getElementById('modal-panel'), 'sav-icon');
+    const totalInp = document.getElementById('sav-total-target');
+    totalInp?.addEventListener('input', () => {
+      const digits = totalInp.value.replace(/[^0-9]/g, '');
+      totalInp.value = digits ? Number(digits).toLocaleString('id-ID') : '';
+    });
+    document.getElementById('modal-close-x').addEventListener('click', closeModal);
+    document.getElementById('modal-cancel').addEventListener('click', closeModal);
+    document.getElementById('form-sav-goal').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = document.getElementById('sav-name').value.trim();
+      const totalTarget = Number(totalInp.value.replace(/[^0-9]/g, '')) || 0;
+      const icon = document.getElementById('sav-icon')?.value || 'piggy';
+      const keywords = document.getElementById('sav-kw').value.split(',').map(s => s.trim()).filter(Boolean);
+      if (!name) return;
+      existing.name = name;
+      existing.totalTarget = totalTarget;
+      existing.icon = icon;
+      existing.keywords = keywords;
+      saveState();
+      closeModal();
+      showToast('Pos tabungan diperbarui.');
+      renderAll();
+    });
+  }
+
   function openPaydayOverrideModal(year, month) {
     const key = `${year}-${pad2(month)}`;
     const pd = getPaydayForMonth(year, month);
@@ -4277,25 +4689,39 @@ function jsonOut(obj) {
     const prev = shiftMonth(cycle.year, cycle.month, -1);
     const prevKey = `${prev.year}-${pad2(prev.month)}`;
     const prevData = state.cycleBudgets[prevKey];
-    if (prevData && Object.keys(prevData.allocations || {}).length > 0) {
+    const hasPrevContent = prevData && (
+      Object.keys(prevData.allocations || {}).length > 0 ||
+      Object.keys(prevData.savingsAllocations || {}).length > 0 ||
+      (prevData.savingsTarget || 0) > 0
+    );
+    if (hasPrevContent) {
       state.cycleBudgets[cycle.key] = {
         incomeTarget: prevData.incomeTarget || 0,
-        allocations: { ...prevData.allocations }
+        savingsTarget: prevData.savingsTarget || 0,
+        allocations: { ...(prevData.allocations || {}) },
+        savingsAllocations: { ...(prevData.savingsAllocations || {}) }
       };
       saveState();
-      showToast(`Budget disalin dari ${MONTH_SHORT[prev.month - 1]} ${prev.year}.`);
+      showToast(`Budget & target tabungan disalin dari ${MONTH_SHORT[prev.month - 1]} ${prev.year}.`);
       renderAll();
       return;
     }
     const keys = Object.keys(state.cycleBudgets).sort().reverse();
-    const latestKey = keys.find(k => k !== cycle.key && Object.keys(state.cycleBudgets[k].allocations || {}).length > 0);
+    const latestKey = keys.find(k => {
+      if (k === cycle.key) return false;
+      const d = state.cycleBudgets[k];
+      return d && (Object.keys(d.allocations || {}).length > 0 || Object.keys(d.savingsAllocations || {}).length > 0 || (d.savingsTarget || 0) > 0);
+    });
     if (latestKey) {
+      const ld = state.cycleBudgets[latestKey];
       state.cycleBudgets[cycle.key] = {
-        incomeTarget: state.cycleBudgets[latestKey].incomeTarget || 0,
-        allocations: { ...state.cycleBudgets[latestKey].allocations }
+        incomeTarget: ld.incomeTarget || 0,
+        savingsTarget: ld.savingsTarget || 0,
+        allocations: { ...(ld.allocations || {}) },
+        savingsAllocations: { ...(ld.savingsAllocations || {}) }
       };
       saveState();
-      showToast(`Budget disalin dari periode ${latestKey}.`);
+      showToast(`Budget & target tabungan disalin dari periode ${latestKey}.`);
       renderAll();
     } else {
       showToast('Belum ada anggaran di siklus sebelumnya untuk disalin.', 'warning');
@@ -4312,6 +4738,12 @@ function jsonOut(obj) {
       document.getElementById('btn-go-uncat')?.addEventListener('click', () => { txFilters = { search: '', type: 'all', category: 'uncategorized' }; currentTab = 'transactions'; renderAll(); });
       document.querySelector('[data-action="go-uncat"]')?.addEventListener('click', () => { txFilters = { search: '', type: 'all', category: 'uncategorized' }; currentTab = 'transactions'; renderAll(); });
       document.getElementById('btn-edit-budget-link')?.addEventListener('click', () => { currentTab = 'budget'; renderAll(); });
+      document.getElementById('btn-quick-add-savings')?.addEventListener('click', () => openTransactionModal(null, 'manual', 'savings'));
+      document.getElementById('btn-edit-savings-link')?.addEventListener('click', () => {
+        currentTab = 'budget';
+        renderAll();
+        setTimeout(() => document.getElementById('budget-savings-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+      });
       document.getElementById('btn-see-all-tx')?.addEventListener('click', () => { txFilters = { search: '', type: 'all', category: 'all' }; currentTab = 'transactions'; renderAll(); });
       document.getElementById('btn-quick-import-mybca')?.addEventListener('click', () => { currentTab = 'mybca'; renderAll(); });
       document.querySelectorAll('.chart-mode-btn').forEach(btn => {
@@ -4326,17 +4758,27 @@ function jsonOut(obj) {
 
     if (currentTab === 'budget') {
       const incomeEl = document.getElementById('input-income-target');
+      const savingsGlobalEl = document.getElementById('input-savings-target');
       const catInputs = Array.from(document.querySelectorAll('.budget-cat-input'));
+      const savInputs = Array.from(document.querySelectorAll('.budget-sav-input'));
       const quickBudgetEl = document.getElementById('quick-cat-budget');
+      const quickSavCycleEl = document.getElementById('quick-sav-cycle');
+      const quickSavTotalEl = document.getElementById('quick-sav-total');
 
       function recalc() {
         const inc = Number(incomeEl.value.replace(/[^0-9]/g, '')) || 0;
         let sum = 0;
         catInputs.forEach(inp => { sum += Number(inp.value.replace(/[^0-9]/g, '')) || 0; });
-        const unalloc = inc - sum;
+        let savGoalSum = 0;
+        savInputs.forEach(inp => { savGoalSum += Number(inp.value.replace(/[^0-9]/g, '')) || 0; });
+        const savGlobal = savingsGlobalEl ? (Number(savingsGlobalEl.value.replace(/[^0-9]/g, '')) || 0) : 0;
+        const savTotal = savGoalSum > 0 ? savGoalSum : savGlobal;
+        const unalloc = inc - sum - savTotal;
         const totEl = document.getElementById('budget-total-allocated');
+        const savEl = document.getElementById('budget-total-savings');
         const unEl = document.getElementById('budget-unallocated');
         if (totEl) totEl.textContent = formatRp(sum);
+        if (savEl) savEl.textContent = formatRp(savTotal);
         if (unEl) {
           unEl.textContent = formatRp(unalloc);
           unEl.className = `kpi-value tabular ${unalloc < 0 ? 'text-error' : 'text-success'}`;
@@ -4346,16 +4788,21 @@ function jsonOut(obj) {
       function persistBudget(silent = false) {
         const targetObj = ensureCycleBudget(cycle.key);
         targetObj.incomeTarget = Number(incomeEl.value.replace(/[^0-9]/g, '')) || 0;
+        if (savingsGlobalEl && !savingsGlobalEl.disabled) {
+          targetObj.savingsTarget = Number(savingsGlobalEl.value.replace(/[^0-9]/g, '')) || 0;
+        }
         targetObj.allocations = targetObj.allocations || {};
+        targetObj.savingsAllocations = targetObj.savingsAllocations || {};
         catInputs.forEach(inp => { targetObj.allocations[inp.dataset.catId] = Number(inp.value.replace(/[^0-9]/g, '')) || 0; });
+        savInputs.forEach(inp => { targetObj.savingsAllocations[inp.dataset.savId] = Number(inp.value.replace(/[^0-9]/g, '')) || 0; });
         saveState();
         if (!silent) {
-          showToast(`Anggaran ${cycle.label} tersimpan.`);
+          showToast(`Anggaran & target tabungan ${cycle.label} tersimpan.`);
           renderAll();
         }
       }
 
-      [incomeEl, ...catInputs].forEach(inp => {
+      [incomeEl, savingsGlobalEl, ...catInputs, ...savInputs].filter(Boolean).forEach(inp => {
         inp.addEventListener('input', () => {
           const digits = inp.value.replace(/[^0-9]/g, '');
           inp.value = digits ? Number(digits).toLocaleString('id-ID') : '';
@@ -4364,12 +4811,65 @@ function jsonOut(obj) {
         inp.addEventListener('change', () => persistBudget(true));
       });
 
-      quickBudgetEl?.addEventListener('input', () => {
-        const digits = quickBudgetEl.value.replace(/[^0-9]/g, '');
-        quickBudgetEl.value = digits ? Number(digits).toLocaleString('id-ID') : '';
+      [quickBudgetEl, quickSavCycleEl, quickSavTotalEl].filter(Boolean).forEach(inp => {
+        inp.addEventListener('input', () => {
+          const digits = inp.value.replace(/[^0-9]/g, '');
+          inp.value = digits ? Number(digits).toLocaleString('id-ID') : '';
+        });
       });
 
       wireIconPicker(document, 'quick-cat-icon');
+
+      document.getElementById('form-quick-add-savings')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = document.getElementById('quick-sav-name').value.trim();
+        const cycleVal = Number(quickSavCycleEl?.value.replace(/[^0-9]/g, '')) || 0;
+        const totalVal = Number(quickSavTotalEl?.value.replace(/[^0-9]/g, '')) || 0;
+        if (!name) return;
+
+        const targetObj = ensureCycleBudget(cycle.key);
+        targetObj.incomeTarget = Number(incomeEl.value.replace(/[^0-9]/g, '')) || 0;
+        if (savingsGlobalEl && !savingsGlobalEl.disabled) {
+          targetObj.savingsTarget = Number(savingsGlobalEl.value.replace(/[^0-9]/g, '')) || 0;
+        }
+
+        const newId = 'sav_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 5);
+        state.savingsGoals = state.savingsGoals || [];
+        state.savingsGoals.push({
+          id: newId,
+          name,
+          icon: inferCategoryIconKey(name, 'tabungan'),
+          colorIdx: state.savingsGoals.length % CHART_COLORS.length,
+          totalTarget: totalVal,
+          keywords: [name.toLowerCase()]
+        });
+        if (cycleVal > 0) targetObj.savingsAllocations[newId] = cycleVal;
+        saveState();
+        showToast(`Pos tabungan "${name}" ditambahkan!`);
+        renderAll();
+      });
+
+      document.getElementById('btn-save-savings-targets')?.addEventListener('click', () => persistBudget(false));
+      document.getElementById('btn-load-savings-template')?.addEventListener('click', () => {
+        state.savingsGoals = JSON.parse(JSON.stringify(OPTIONAL_SAVINGS_TEMPLATE));
+        saveState();
+        showToast('Contoh pos tabungan ditambahkan — bebas diedit atau dihapus.');
+        renderAll();
+      });
+      document.querySelectorAll('.edit-sav-btn').forEach(btn => btn.addEventListener('click', () => openSavingsGoalModal(btn.dataset.savId)));
+      document.querySelectorAll('.delete-sav-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const sid = btn.dataset.savId;
+          const g = (state.savingsGoals || []).find(x => x.id === sid);
+          if (!g || !confirm(`Hapus pos tabungan "${g.name}"?`)) return;
+          state.savingsGoals = (state.savingsGoals || []).filter(x => x.id !== sid);
+          state.transactions.forEach(t => { if (t.type === 'savings' && t.categoryId === sid) t.categoryId = null; });
+          Object.values(state.cycleBudgets).forEach(b => { if (b.savingsAllocations) delete b.savingsAllocations[sid]; });
+          saveState();
+          showToast('Pos tabungan dihapus.');
+          renderAll();
+        });
+      });
 
       document.getElementById('form-quick-add-cat')?.addEventListener('submit', (e) => {
         e.preventDefault();
@@ -4591,7 +5091,7 @@ function jsonOut(obj) {
       document.querySelectorAll('.imp-toggle-type').forEach(btn => btn.addEventListener('click', () => {
         const row = importStaging.find(r => r.tempId === btn.dataset.tempId);
         if (!row) return;
-        row.type = row.type === 'expense' ? 'income' : 'expense';
+        row.type = nextTxType(row.type);
         row.suggestedCategoryId = suggestCategory(row.rawDescription + ' ' + row.description, row.type);
         row.categoryId = row.suggestedCategoryId || null;
         renderAll();
@@ -4763,7 +5263,8 @@ function jsonOut(obj) {
         const header = ['Tanggal', 'Tipe', 'Kategori', 'Keterangan', 'Nominal', 'Sumber'];
         const rows = txs.map(t => {
           const cat = getCategoryById(t.categoryId, t.type);
-          return [formatDateID(t.date), t.type === 'income' ? 'Pemasukan (CR)' : 'Pengeluaran (DB)', cat ? cat.name : 'Belum Dikategorikan', `"${String(t.description || '').replace(/"/g, '""')}"`, t.amount, t.source || 'manual'].join(',');
+          const typeLabel = t.type === 'income' ? 'Pemasukan (CR)' : (t.type === 'savings' ? 'Tabungan (Achievement)' : 'Pengeluaran (DB)');
+          return [formatDateID(t.date), typeLabel, cat ? cat.name : (t.type === 'savings' ? 'Tabungan Umum' : 'Belum Dikategorikan'), `"${String(t.description || '').replace(/"/g, '""')}"`, t.amount, t.source || 'manual'].join(',');
         });
         const blob = new Blob([[header.join(','), ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
@@ -4917,12 +5418,12 @@ function jsonOut(obj) {
     const effDate = chatDraftOverrides.date || first.date;
 
     const cat = getCategoryById(effCatId, effType);
-    const catList = effType === 'income' ? state.incomeCategories : state.expenseCategories;
-    const catIconDef = effType === 'expense' && cat ? getCategoryIconDef(cat) : null;
-    const catTone = effType === 'income' ? 'tone-mint' : (catIconDef ? catIconDef.tone : 'tone-honey');
-    const catIconSvg = catIconDef ? catIconDef.svg : CATEGORY_ICONS.tag.svg;
-    const typeTone = effType === 'income' ? 'tone-mint' : 'tone-rose';
-    const amtText = `${effType === 'income' ? '+' : '−'}${formatRp(first.amount)}`;
+    const catList = getCategoryListForType(effType);
+    const catIconDef = (effType === 'expense' || effType === 'savings') && cat ? getCategoryIconDef(cat) : null;
+    const catTone = effType === 'income' || effType === 'savings' ? 'tone-mint' : (catIconDef ? catIconDef.tone : 'tone-honey');
+    const catIconSvg = catIconDef ? catIconDef.svg : (effType === 'savings' ? CATEGORY_ICONS.piggy.svg : CATEGORY_ICONS.tag.svg);
+    const typeTone = effType === 'income' || effType === 'savings' ? 'tone-mint' : 'tone-rose';
+    const amtText = effType === 'income' ? `+${formatRp(first.amount)}` : (effType === 'savings' ? `↗ ${formatRp(first.amount)}` : `−${formatRp(first.amount)}`);
     const extraPill = parsed.items.length > 1
       ? `<span class="chat-pv-pill tone-slate" style="cursor:default;">+${parsed.items.length - 1} item</span>`
       : '';
@@ -4930,11 +5431,11 @@ function jsonOut(obj) {
     const pickerHtml = chatPickerOpen ? `
       <div class="chat-pv-picker" role="listbox" aria-label="Pilih kategori">
         ${catList.map(c => {
-          const ic = effType === 'expense' ? getCategoryIconDef(c).svg : '';
+          const ic = (effType === 'expense' || effType === 'savings') ? getCategoryIconDef(c).svg : '';
           const active = c.id === effCatId ? 'active' : '';
           return `<button type="button" class="chat-pv-pick-opt ${active}" data-pv-pick-cat="${esc(c.id)}">${ic}<span>${esc(c.name)}</span></button>`;
         }).join('')}
-        <button type="button" class="chat-pv-pick-opt ${!effCatId ? 'active' : ''}" data-pv-pick-cat=""><span>Tanpa kategori</span></button>
+        <button type="button" class="chat-pv-pick-opt ${!effCatId ? 'active' : ''}" data-pv-pick-cat=""><span>${effType === 'savings' ? 'Tabungan umum' : 'Tanpa kategori'}</span></button>
       </div>
     ` : '';
 
@@ -4942,11 +5443,11 @@ function jsonOut(obj) {
     box.innerHTML = `
       ${pickerHtml}
       <div class="chat-pv-row">
-        <button type="button" class="chat-pv-pill tabular ${typeTone}" data-pv-action="toggle-type" title="Tap untuk ubah Keluar / Masuk">
+        <button type="button" class="chat-pv-pill tabular ${typeTone}" data-pv-action="toggle-type" title="Tap untuk ubah Keluar / Masuk / Tabungan">
           <span>${esc(amtText)}</span>${CHAT_CHEV_SVG}
         </button>
-        <button type="button" class="chat-pv-pill ${catTone}" data-pv-action="toggle-cat" title="Tap untuk ganti kategori">
-          ${catIconSvg}<span>${esc(cat ? cat.name : 'Pilih kategori')}</span>${CHAT_CHEV_SVG}
+        <button type="button" class="chat-pv-pill ${catTone}" data-pv-action="toggle-cat" title="Tap untuk ganti kategori / pos tabungan">
+          ${catIconSvg}<span>${esc(cat ? cat.name : (effType === 'savings' ? 'Pos tabungan' : 'Pilih kategori'))}</span>${CHAT_CHEV_SVG}
         </button>
         <button type="button" class="chat-pv-pill tone-slate" data-pv-action="toggle-date" title="Tap untuk ubah Hari ini / Kemarin">
           ${CHAT_CAL_SVG}<span>${esc(formatChatDateLabel(effDate))}</span>${CHAT_CHEV_SVG}
@@ -5005,7 +5506,7 @@ function jsonOut(obj) {
 
     if (action === 'toggle-type') {
       const curr = chatDraftOverrides.type || first.type;
-      chatDraftOverrides.type = curr === 'expense' ? 'income' : 'expense';
+      chatDraftOverrides.type = nextTxType(curr);
       chatDraftOverrides.categoryId = undefined;
       chatPickerOpen = false;
     } else if (action === 'toggle-cat') {

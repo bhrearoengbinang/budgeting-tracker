@@ -20,6 +20,11 @@
   --warning-soft: rgba(196, 123, 43, 0.12);
   --error: #c45348;
   --error-soft: rgba(196, 83, 72, 0.11);
+  --savings: #2e7d6b;
+  --savings-soft: rgba(46, 125, 107, 0.11);
+  --savings-bg: linear-gradient(135deg, #f0f8f6 0%, #ffffff 72%);
+  --savings-border: #cde5df;
+  --savings-fill: linear-gradient(90deg, #5ea897 0%, #2e7d6b 100%);
   --hero-bg: linear-gradient(135deg, #edf7f4 0%, #ffffff 68%);
   --hero-border: #d4eae3;
   --pace-track: #e8eff3;
@@ -72,6 +77,11 @@
   --warning-soft: rgba(229, 161, 83, 0.16);
   --error: #e37a70;
   --error-soft: rgba(227, 122, 112, 0.15);
+  --savings: #6bc4ad;
+  --savings-soft: rgba(107, 196, 173, 0.15);
+  --savings-bg: linear-gradient(135deg, #132624 0%, #141d24 72%);
+  --savings-border: #23433e;
+  --savings-fill: linear-gradient(90deg, #4ea691 0%, #6bc4ad 100%);
   --hero-bg: linear-gradient(135deg, #132825 0%, #141d24 68%);
   --hero-border: #213f3a;
   --pace-track: #1f2e39;
@@ -462,6 +472,8 @@ button, input, select, textarea {
 .badge-warning { background: var(--warning-soft); color: var(--warning); }
 .badge-error { background: var(--error-soft); color: var(--error); }
 .badge-neutral { background: var(--surface-subtle); color: var(--text-muted); border: 1px solid var(--border); }
+.badge-savings { background: var(--savings-soft); color: var(--savings); }
+.text-savings { color: var(--savings); }
 
 /* Inputs */
 .input {
@@ -633,12 +645,12 @@ tbody tr:hover { background: var(--surface-subtle); }
 /* Radio Segmented */
 .type-toggle-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 8px;
 }
 .type-option input { display: none; }
 .type-option-box {
-  padding: 10px;
+  padding: 10px 6px;
   text-align: center;
   border-radius: 10px;
   border: 1px solid var(--border-strong);
@@ -656,6 +668,11 @@ tbody tr:hover { background: var(--surface-subtle); }
   border-color: var(--success);
   background: var(--success-soft);
   color: var(--success);
+}
+.type-option input[value="savings"]:checked + .type-option-box {
+  border-color: var(--savings);
+  background: var(--savings-soft);
+  color: var(--savings);
 }
 
 /* Modal */
@@ -1620,3 +1637,106 @@ tbody tr:hover { background: var(--surface-subtle); }
   to { opacity: 1; transform: translateY(0); }
 }
 .fade-in { animation: slideUp 160ms ease-out; }
+
+/* Savings Achievement Card */
+.savings-card {
+  background: var(--savings-bg);
+  border: 1px solid var(--savings-border);
+  border-radius: 18px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: var(--shadow-sm);
+}
+.savings-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.savings-title-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.savings-values {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  align-items: start;
+}
+.savings-val-col-right {
+  border-left: 1px solid var(--border);
+  padding-left: 14px;
+}
+.savings-hero-val {
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  margin-top: 2px;
+  word-break: break-word;
+}
+.savings-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--savings-fill);
+  transition: width 260ms ease;
+}
+.savings-goal-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+.savings-goal-item {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.savings-add-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: end;
+}
+@media (max-width: 760px) {
+  .savings-add-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .savings-add-grid .savings-add-btn {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 480px) {
+  .savings-add-grid {
+    grid-template-columns: 1fr;
+  }
+  .savings-hero-val {
+    font-size: 16px;
+  }
+}
+.four-col {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+@media (max-width: 820px) {
+  .four-col {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 440px) {
+  .four-col {
+    grid-template-columns: 1fr;
+  }
+}
+
