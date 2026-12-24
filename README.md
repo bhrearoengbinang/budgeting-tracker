@@ -5,7 +5,7 @@ Aplikasi web progresif (**PWA**) yang berjalan **100% offline** di Android maupu
 ## Struktur File
 - `index.html` — Halaman utama aplikasi (dengan bottom navigation bar khusus layar HP).
 - `styles.css` — Tema Terang & Gelap (otomatis mengikuti tema HP, bisa diubah manual).
-- `app.js` — Mesin siklus gajian tgl 25 weekday + kalender libur nasional Indonesia (SKB 3 Menteri 2025–2027), manajemen anggaran & realisasi, serta parser mutasi rekening myBCA (CSV, e-Statement PDF, dan teks copy-paste).
+- `app.js` — Mesin siklus gajian tgl 25 (bisa diatur manual per bulan), fitur Dompet & Rekening + transfer antar dompet, manajemen anggaran & realisasi, chatbot pencatatan cepat, sinkronisasi Google Sheets, serta parser mutasi rekening myBCA.
 - `manifest.webmanifest` — Konfigurasi instalasi aplikasi Android (`display: standalone`).
 - `sw.js` — Service Worker untuk menyimpan seluruh aset agar bisa dibuka tanpa internet.
 - `icons/` — Ikon aplikasi PNG (`192x192`, `512x512`, maskable, dan favicon).

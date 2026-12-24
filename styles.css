@@ -652,8 +652,51 @@ tbody tr:hover { background: var(--surface-subtle); }
 /* Radio Segmented */
 .type-toggle-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 8px;
+}
+@media (min-width: 440px) {
+  .type-toggle-grid { grid-template-columns: repeat(4, 1fr); }
+}
+
+.wallet-grid {
+  display: grid;
+  grid-template-columns: repeat(1, minmax(0, 1fr));
+  gap: 10px;
+}
+@media (min-width: 480px) {
+  .wallet-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 900px) {
+  .wallet-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.wallet-card-item {
+  text-align: left;
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  padding: 12px 14px;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+.wallet-card-item:hover {
+  border-color: var(--primary);
+}
+.wallet-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  white-space: nowrap;
 }
 .type-option input { display: none; }
 .type-option-box {
@@ -1747,3 +1790,5 @@ tbody tr:hover { background: var(--surface-subtle); }
   }
 }
 
+
+.move-cat-btn:disabled { opacity: 0.28; cursor: not-allowed; pointer-events: none; }

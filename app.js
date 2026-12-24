@@ -2,99 +2,15 @@
   'use strict';
 
   // =========================================================================
-  // 1. INDONESIAN NATIONAL HOLIDAYS & CUTI BERSAMA (SKB 3 MENTERI 2025-2027)
+  // 1. CONSTANTS
   // =========================================================================
-  const DEFAULT_HOLIDAYS = {
-    '2025-01-01': { name: 'Tahun Baru 2025 Masehi', type: 'national' },
-    '2025-01-27': { name: 'Isra Mikraj Nabi Muhammad SAW', type: 'national' },
-    '2025-01-28': { name: 'Cuti Bersama Tahun Baru Imlek', type: 'cuti' },
-    '2025-01-29': { name: 'Tahun Baru Imlek 2576 Kongzili', type: 'national' },
-    '2025-03-28': { name: 'Cuti Bersama Hari Suci Nyepi', type: 'cuti' },
-    '2025-03-29': { name: 'Hari Suci Nyepi', type: 'national' },
-    '2025-03-31': { name: 'Hari Raya Idulfitri 1446 H', type: 'national' },
-    '2025-04-01': { name: 'Hari Raya Idulfitri 1446 H', type: 'national' },
-    '2025-04-18': { name: 'Wafat Yesus Kristus', type: 'national' },
-    '2025-04-20': { name: 'Hari Paskah', type: 'national' },
-    '2025-05-01': { name: 'Hari Buruh Internasional', type: 'national' },
-    '2025-05-12': { name: 'Hari Raya Waisak 2569 BE', type: 'national' },
-    '2025-05-29': { name: 'Kenaikan Yesus Kristus', type: 'national' },
-    '2025-06-01': { name: 'Hari Lahir Pancasila', type: 'national' },
-    '2025-06-06': { name: 'Hari Raya Iduladha 1446 H', type: 'national' },
-    '2025-06-27': { name: '1 Muharam Tahun Baru Islam 1447 H', type: 'national' },
-    '2025-08-17': { name: 'Hari Kemerdekaan RI', type: 'national' },
-    '2025-09-05': { name: 'Maulid Nabi Muhammad SAW', type: 'national' },
-    '2025-12-25': { name: 'Kelahiran Yesus Kristus (Natal)', type: 'national' },
-    '2025-12-26': { name: 'Cuti Bersama Natal', type: 'cuti' },
-
-    '2026-01-01': { name: 'Tahun Baru 2026 Masehi', type: 'national' },
-    '2026-01-16': { name: 'Isra Mikraj Nabi Muhammad SAW', type: 'national' },
-    '2026-02-16': { name: 'Cuti Bersama Tahun Baru Imlek', type: 'cuti' },
-    '2026-02-17': { name: 'Tahun Baru Imlek 2577 Kongzili', type: 'national' },
-    '2026-03-18': { name: 'Cuti Bersama Hari Suci Nyepi', type: 'cuti' },
-    '2026-03-19': { name: 'Hari Suci Nyepi (Saka 1948)', type: 'national' },
-    '2026-03-20': { name: 'Cuti Bersama Idulfitri 1447 H', type: 'cuti' },
-    '2026-03-21': { name: 'Idulfitri 1447 H', type: 'national' },
-    '2026-03-22': { name: 'Idulfitri 1447 H', type: 'national' },
-    '2026-03-23': { name: 'Cuti Bersama Idulfitri 1447 H', type: 'cuti' },
-    '2026-03-24': { name: 'Cuti Bersama Idulfitri 1447 H', type: 'cuti' },
-    '2026-04-03': { name: 'Wafat Yesus Kristus', type: 'national' },
-    '2026-04-05': { name: 'Kebangkitan Yesus Kristus (Paskah)', type: 'national' },
-    '2026-05-01': { name: 'Hari Buruh Internasional', type: 'national' },
-    '2026-05-14': { name: 'Kenaikan Yesus Kristus', type: 'national' },
-    '2026-05-15': { name: 'Cuti Bersama Kenaikan Yesus Kristus', type: 'cuti' },
-    '2026-05-27': { name: 'Iduladha 1447 H', type: 'national' },
-    '2026-05-28': { name: 'Cuti Bersama Iduladha 1447 H', type: 'cuti' },
-    '2026-05-31': { name: 'Hari Raya Waisak 2570 BE', type: 'national' },
-    '2026-06-01': { name: 'Hari Lahir Pancasila', type: 'national' },
-    '2026-06-16': { name: '1 Muharam Tahun Baru Islam 1448 H', type: 'national' },
-    '2026-08-17': { name: 'Proklamasi Kemerdekaan RI', type: 'national' },
-    '2026-08-25': { name: 'Maulid Nabi Muhammad SAW', type: 'national' },
-    '2026-12-24': { name: 'Cuti Bersama Kelahiran Yesus Kristus', type: 'cuti' },
-    '2026-12-25': { name: 'Kelahiran Yesus Kristus (Natal)', type: 'national' },
-
-    '2027-01-01': { name: 'Tahun Baru 2027 Masehi', type: 'national' },
-    '2027-01-05': { name: 'Isra Mikraj Nabi Muhammad SAW', type: 'national' },
-    '2027-02-05': { name: 'Cuti Bersama Tahun Baru Imlek', type: 'cuti' },
-    '2027-02-06': { name: 'Tahun Baru Imlek 2578 Kongzili', type: 'national' },
-    '2027-03-08': { name: 'Hari Suci Nyepi (Saka 1949)', type: 'national' },
-    '2027-03-09': { name: 'Cuti Bersama Idulfitri 1448 H', type: 'cuti' },
-    '2027-03-10': { name: 'Idulfitri 1448 H', type: 'national' },
-    '2027-03-11': { name: 'Idulfitri 1448 H', type: 'national' },
-    '2027-03-12': { name: 'Cuti Bersama Idulfitri 1448 H', type: 'cuti' },
-    '2027-03-15': { name: 'Cuti Bersama Idulfitri 1448 H', type: 'cuti' },
-    '2027-03-25': { name: 'Cuti Bersama Wafat Yesus Kristus', type: 'cuti' },
-    '2027-03-26': { name: 'Wafat Yesus Kristus', type: 'national' },
-    '2027-03-28': { name: 'Kebangkitan Yesus Kristus (Paskah)', type: 'national' },
-    '2027-05-01': { name: 'Hari Buruh Internasional', type: 'national' },
-    '2027-05-06': { name: 'Kenaikan Yesus Kristus', type: 'national' },
-    '2027-05-17': { name: 'Iduladha 1448 H', type: 'national' },
-    '2027-05-18': { name: 'Cuti Bersama Iduladha 1448 H', type: 'cuti' },
-    '2027-05-19': { name: 'Cuti Bersama Waisak 2571 BE', type: 'cuti' },
-    '2027-05-20': { name: 'Hari Raya Waisak 2571 BE', type: 'national' },
-    '2027-06-01': { name: 'Hari Lahir Pancasila', type: 'national' },
-    '2027-06-06': { name: '1 Muharam Tahun Baru Islam 1449 H', type: 'national' },
-    '2027-08-15': { name: 'Maulid Nabi Muhammad SAW', type: 'national' },
-    '2027-08-17': { name: 'Proklamasi Kemerdekaan RI', type: 'national' },
-    '2027-12-24': { name: 'Cuti Bersama Kelahiran Yesus Kristus', type: 'cuti' },
-    '2027-12-25': { name: 'Kelahiran Yesus Kristus (Natal)', type: 'national' },
-    '2027-12-26': { name: 'Isra Mikraj Nabi Muhammad SAW', type: 'national' }
-  };
-
-  const FIXED_ANNUAL_HOLIDAYS = {
-    '01-01': 'Tahun Baru Masehi',
-    '05-01': 'Hari Buruh Internasional',
-    '06-01': 'Hari Lahir Pancasila',
-    '08-17': 'Hari Kemerdekaan RI',
-    '12-25': 'Kelahiran Yesus Kristus (Natal)'
-  };
-
   const MONTH_NAMES = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
   const MONTH_SHORT = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
   const DAY_SHORT = ['Min','Sen','Sel','Rab','Kam','Jum','Sab'];
   const CHART_COLORS = ['var(--chart-1)','var(--chart-2)','var(--chart-3)','var(--chart-4)','var(--chart-5)','var(--chart-6)'];
 
   // =========================================================================
-  // 2. DATE & PAYDAY CYCLE ENGINE (25th WEEKDAY + INDONESIAN HOLIDAYS)
+  // 2. DATE & PAYDAY CYCLE ENGINE (25th WEEKDAY & MANUAL OVERRIDE)
   // =========================================================================
   function pad2(n) { return String(n).padStart(2, '0'); }
   function toISO(y, m, d) { return `${y}-${pad2(m)}-${pad2(d)}`; }
@@ -193,22 +109,6 @@
     return formatted;
   }
 
-  function getHolidayInfo(iso) {
-    if (state.customHolidays && state.customHolidays[iso]) {
-      return { name: state.customHolidays[iso], type: 'custom' };
-    }
-    const entry = DEFAULT_HOLIDAYS[iso];
-    if (entry) {
-      if (entry.type === 'national') return entry;
-      if (entry.type === 'cuti' && state.settings.includeCutiBersama) return entry;
-    }
-    const mmdd = iso.slice(5);
-    if (!entry && FIXED_ANNUAL_HOLIDAYS[mmdd]) {
-      return { name: FIXED_ANNUAL_HOLIDAYS[mmdd], type: 'national' };
-    }
-    return null;
-  }
-
   function getPaydayForMonth(year, month) {
     const key = `${year}-${pad2(month)}`;
     const baseDate = toISO(year, month, 25);
@@ -227,17 +127,13 @@
     let cur = baseDate;
     const reasons = [];
     let guard = 0;
-    while (guard < 10) {
+    while (guard < 5) {
       const dow = dayOfWeek(cur);
-      const hol = getHolidayInfo(cur);
       if (dow === 0) {
         reasons.push(`${formatDateShort(cur)} (Minggu)`);
         cur = addDays(cur, -1);
       } else if (dow === 6) {
         reasons.push(`${formatDateShort(cur)} (Sabtu)`);
-        cur = addDays(cur, -1);
-      } else if (hol) {
-        reasons.push(`${formatDateShort(cur)} (${hol.name})`);
         cur = addDays(cur, -1);
       } else {
         break;
@@ -388,19 +284,155 @@ function jsonOut(obj) {
     return 'tx_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
   }
 
+  const MAIN_WALLET_ID = 'wallet_main';
+  const WALLET_TYPE_LABELS = {
+    bank: 'Rekening Bank',
+    ewallet: 'E-Wallet',
+    cash: 'Uang Tunai',
+    other: 'Dompet Lain'
+  };
+
+  function createDefaultWallets() {
+    return [
+      { id: MAIN_WALLET_ID, name: 'Rekening Utama', type: 'bank', initialBalance: 0, isPrimary: true }
+    ];
+  }
+
   function createEmptyState() {
     return {
       updatedAt: 0,
-      settings: { includeCutiBersama: false },
       paydayOverrides: {},
-      customHolidays: {},
       expenseCategories: [], // 100% milik user — tidak dipaksa kategori bawaan!
       incomeCategories: JSON.parse(JSON.stringify(DEFAULT_INCOME_CATEGORIES)),
       savingsGoals: [], // pos/target tabungan milik user (bukan bagian dari pengeluaran)
+      wallets: createDefaultWallets(), // rekening utama + dompet tambahan milik user
       descriptionRules: [],
       cycleBudgets: {},
       transactions: []
     };
+  }
+
+  function ensureWallets() {
+    if (!Array.isArray(state.wallets) || state.wallets.length === 0) {
+      state.wallets = createDefaultWallets();
+      return;
+    }
+    let hasPrimary = state.wallets.some(w => w.id === MAIN_WALLET_ID || w.isPrimary);
+    if (!hasPrimary) {
+      state.wallets.unshift({ id: MAIN_WALLET_ID, name: 'Rekening Utama', type: 'bank', initialBalance: 0, isPrimary: true });
+    }
+  }
+
+  function getPrimaryWallet() {
+    ensureWallets();
+    return state.wallets.find(w => w.id === MAIN_WALLET_ID) || state.wallets.find(w => w.isPrimary) || state.wallets[0];
+  }
+
+  function getWalletById(id) {
+    ensureWallets();
+    if (!id) return getPrimaryWallet();
+    return state.wallets.find(w => w.id === id) || getPrimaryWallet();
+  }
+
+  function getWalletName(id) {
+    const w = getWalletById(id);
+    return w ? w.name : 'Rekening Utama';
+  }
+
+  function computeWalletBalances() {
+    ensureWallets();
+    const map = {};
+    for (const w of state.wallets) {
+      map[w.id] = Number(w.initialBalance) || 0;
+    }
+    const primaryId = getPrimaryWallet().id;
+    for (const t of (state.transactions || [])) {
+      const amt = Number(t.amount) || 0;
+      if (amt <= 0) continue;
+      if (t.type === 'transfer') {
+        const fromId = map[t.fromWalletId] !== undefined ? t.fromWalletId : primaryId;
+        const toId = map[t.toWalletId] !== undefined ? t.toWalletId : primaryId;
+        map[fromId] -= amt;
+        map[toId] += amt;
+      } else {
+        const wId = (t.walletId && map[t.walletId] !== undefined) ? t.walletId : primaryId;
+        if (t.type === 'income') map[wId] += amt;
+        else map[wId] -= amt; // expense & savings deduct from source wallet
+      }
+    }
+    const list = state.wallets.map(w => ({ ...w, balance: map[w.id] || 0 }));
+    const totalBalance = list.reduce((sum, w) => sum + w.balance, 0);
+    return { list, totalBalance, byId: map };
+  }
+
+  function escapeRegex(s) {
+    return String(s || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+
+  function matchWalletFromPhrase(phrase) {
+    ensureWallets();
+    const p = String(phrase || '').toLowerCase().trim();
+    if (!p) return null;
+    // 1. Exact or substring match against wallet names (longest name first)
+    const sorted = [...state.wallets].sort((a, b) => (b.name || '').length - (a.name || '').length);
+    for (const w of sorted) {
+      const wn = (w.name || '').toLowerCase().trim();
+      if (!wn) continue;
+      if (p === wn || new RegExp('\\b' + escapeRegex(wn) + '\\b', 'i').test(p)) return w;
+    }
+    // 2. Partial significant word match on custom wallet names
+    for (const w of sorted) {
+      const tokens = (w.name || '').toLowerCase().split(/[^a-z0-9]+/).filter(t => t.length >= 3 && t !== 'dompet' && t !== 'rekening' && t !== 'bank' && t !== 'uang');
+      for (const tok of tokens) {
+        if (new RegExp('\\b' + escapeRegex(tok) + '\\b', 'i').test(p)) return w;
+      }
+    }
+    // 3. Cash aliases
+    if (/\b(cash|tunai|uang\s*tunai|dompet\s*tunai|fisik)\b/i.test(p)) {
+      const cashW = state.wallets.find(w => w.type === 'cash' || /(cash|tunai)/i.test(w.name));
+      if (cashW) return cashW;
+    }
+    // 4. Primary account aliases
+    if (/\b(rekening\s*utama|rek\s*utama|rekening|rek|utama|gaji|payroll|bca|atm|debit)\b/i.test(p)) {
+      return getPrimaryWallet();
+    }
+    return null;
+  }
+
+  function extractWalletHintsFromText(text) {
+    ensureWallets();
+    const s = String(text || '');
+    // Pattern: "dari X ke Y"
+    const fromToMatch = s.match(/\bdari\s+([a-z0-9\s]{2,25}?)\s+ke\s+([a-z0-9\s]{2,25}?)(?=\s+(?:sebesar|senilai|rp\.?|\d|tgl|tanggal|kemarin|hari\s+ini|untuk|buat)|[,;.]|$)/i);
+    if (fromToMatch) {
+      const fromW = matchWalletFromPhrase(fromToMatch[1]);
+      const toW = matchWalletFromPhrase(fromToMatch[2]);
+      if (fromW || toW) {
+        return { fromWallet: fromW, toWallet: toW, usedWallet: fromW || toW, matchedText: fromToMatch[0] };
+      }
+    }
+    // Pattern: "pakai/pake/dari/via/lewat <wallet>"
+    const usingMatch = s.match(/\b(?:pakai|pake|dari|via|lewat|pakek|dengan)\s+([a-z0-9][a-z0-9\s]{1,22}?)(?=\s+(?:sebesar|senilai|rp\.?|\d|tgl|tanggal|kemarin|hari\s+ini|ke|untuk|buat)|[,;.]|$)/i);
+    if (usingMatch) {
+      const w = matchWalletFromPhrase(usingMatch[1]);
+      if (w) return { fromWallet: w, toWallet: null, usedWallet: w, matchedText: usingMatch[0] };
+    }
+    // Pattern: "ke <wallet>"
+    const toMatch = s.match(/\b(?:ke|masuk\s+ke|top\s*up|topup|isi\s+(?:saldo\s+)?)\s*([a-z0-9][a-z0-9\s]{1,22}?)(?=\s+(?:sebesar|senilai|rp\.?|\d|tgl|tanggal|kemarin|hari\s+ini|dari|untuk|buat)|[,;.]|$)/i);
+    if (toMatch) {
+      const w = matchWalletFromPhrase(toMatch[1]);
+      if (w) return { fromWallet: null, toWallet: w, usedWallet: w, matchedText: toMatch[0] };
+    }
+    // Fallback: direct wallet name anywhere in text (skip "gaji" / "bca" generic words)
+    const sorted = [...state.wallets].sort((a, b) => (b.name || '').length - (a.name || '').length);
+    for (const w of sorted) {
+      const wn = (w.name || '').toLowerCase().trim();
+      if (!wn) continue;
+      if (new RegExp('\\b' + escapeRegex(wn) + '\\b', 'i').test(s)) {
+        return { fromWallet: null, toWallet: null, usedWallet: w, matchedText: '' };
+      }
+    }
+    return { fromWallet: null, toWallet: null, usedWallet: null, matchedText: '' };
   }
 
   let state = createEmptyState();
@@ -432,9 +464,11 @@ function jsonOut(obj) {
           ...createEmptyState(),
           ...parsed,
           savingsGoals: Array.isArray(parsed.savingsGoals) ? parsed.savingsGoals : [],
+          wallets: Array.isArray(parsed.wallets) && parsed.wallets.length ? parsed.wallets : createDefaultWallets(),
           descriptionRules: Array.isArray(parsed.descriptionRules) ? parsed.descriptionRules : [],
-          settings: { includeCutiBersama: false, ...(parsed.settings || {}) }
+          settings: { ...(parsed.settings || {}) }
         };
+        ensureWallets();
         return;
       }
       // Migrate real user data from v1 ONLY if user actually had transactions or budgets
@@ -661,6 +695,7 @@ function jsonOut(obj) {
 
     if (cloud.data && cloudTime > localTime) {
       state = { ...createEmptyState(), ...cloud.data };
+      ensureWallets();
       cleanupImportedMyBCADescriptions();
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
       syncConfig.lastSyncedAt = Date.now();
@@ -1081,12 +1116,14 @@ function jsonOut(obj) {
   function nextTxType(type) {
     if (type === 'expense') return 'income';
     if (type === 'income') return 'savings';
-    return 'expense';
+    if (type === 'savings') return 'expense';
+    return 'transfer';
   }
 
   function txTypeLabel(type) {
     if (type === 'income') return 'Pemasukan';
     if (type === 'savings') return 'Tabungan';
+    if (type === 'transfer') return 'Transfer';
     return 'Pengeluaran';
   }
 
@@ -2296,6 +2333,14 @@ function jsonOut(obj) {
     if (!trimmed) return { kind: 'empty', items: [] };
 
     const lowerAll = trimmed.toLowerCase();
+    if (/^(saldo\s+dompet|cek\s+dompet|dompet|cek\s+saldo\s+dompet|daftar\s+dompet|saldo\s+rekening|cek\s+rekening)\??$/i.test(lowerAll)) {
+      return { kind: 'wallets', queryWallet: null, items: [] };
+    }
+    const singleWalletSaldoMatch = lowerAll.match(/^(?:cek\s+)?saldo\s+(.+?)\??$/i);
+    if (singleWalletSaldoMatch && !/^(budget|uang|tabungan|sisa)$/i.test(singleWalletSaldoMatch[1].trim())) {
+      const mw = matchWalletFromPhrase(singleWalletSaldoMatch[1].trim());
+      if (mw) return { kind: 'wallets', queryWallet: mw.id, items: [] };
+    }
     if (/^(sisa|cek|budget|rekap|saldo|ringkasan|status|cek budget|sisa budget|sisa uang|laporan)\??$/i.test(lowerAll)) {
       return { kind: 'summary', items: [] };
     }
@@ -2378,14 +2423,54 @@ function jsonOut(obj) {
       const amtInfo = parseIndonesianAmountFromSegment(work);
       if (!amtInfo) continue;
 
-      // 3. Build clean description
-      let desc = (work.slice(0, amtInfo.index) + ' ' + work.slice(amtInfo.index + amtInfo.rawMatch.length))
+      // 3. Extract wallet / transfer hints from segment
+      const workNoAmt = (work.slice(0, amtInfo.index) + ' ' + work.slice(amtInfo.index + amtInfo.rawMatch.length))
         .replace(/\b(sebesar|senilai|seharga|harga|nominal|rp\.?)\b/gi, ' ')
-        .replace(/^[\s\-:,]+|[\s\-:,]+$/g, '')
         .replace(/\s+/g, ' ')
         .trim();
+      const walletHint = extractWalletHintsFromText(workNoAmt);
+      const hasTransferCue = /\b(pindah|pindahin|geser|transfer|tf|top\s*up|topup|isi\s+saldo|isi\s+ulang|tarik\s+tunai|tarik\s+atm|ambil\s+cash|ambil\s+tunai)\b/i.test(seg)
+        && !/\b(tf\s*masuk|transfer\s*masuk)\b/i.test(seg);
 
-      // 4. Infer income vs savings vs expense
+      // Detect transfer between wallets
+      const primaryW = getPrimaryWallet();
+      let isTransfer = false;
+      let fromWalletId = primaryW.id;
+      let toWalletId = null;
+
+      if (hasTransferCue && state.wallets.length >= 2) {
+        if (walletHint.fromWallet && walletHint.toWallet && walletHint.fromWallet.id !== walletHint.toWallet.id) {
+          isTransfer = true;
+          fromWalletId = walletHint.fromWallet.id;
+          toWalletId = walletHint.toWallet.id;
+        } else if (walletHint.toWallet && walletHint.toWallet.id !== primaryW.id) {
+          isTransfer = true;
+          fromWalletId = primaryW.id;
+          toWalletId = walletHint.toWallet.id;
+        } else if (/\b(tarik\s+tunai|tarik\s+atm|ambil\s+cash|ambil\s+tunai)\b/i.test(seg)) {
+          const cashW = state.wallets.find(w => w.type === 'cash' || /(cash|tunai)/i.test(w.name));
+          if (cashW && cashW.id !== primaryW.id) {
+            isTransfer = true;
+            fromWalletId = primaryW.id;
+            toWalletId = cashW.id;
+          }
+        }
+      }
+
+      if (isTransfer && toWalletId) {
+        const desc = `Transfer ${getWalletName(fromWalletId)} → ${getWalletName(toWalletId)}`;
+        items.push({ date: dateISO, type: 'transfer', amount: amtInfo.amount, description: desc, categoryId: null, fromWalletId, toWalletId, walletId: fromWalletId });
+        continue;
+      }
+
+      // 4. Build clean description
+      let desc = workNoAmt;
+      if (walletHint.matchedText && walletHint.usedWallet) {
+        desc = desc.replace(walletHint.matchedText, ' ');
+      }
+      desc = desc.replace(/^[\s\-:,]+|[\s\-:,]+$/g, '').replace(/\s+/g, ' ').trim();
+
+      // 5. Infer income vs savings vs expense
       let type = 'expense';
       if (amtInfo.sign === '+') {
         type = 'income';
@@ -2399,12 +2484,13 @@ function jsonOut(obj) {
         else if (hasIncomeCue && !hasStrongExpenseCue && !hasSavingsCue) type = 'income';
       }
 
+      const walletId = walletHint.usedWallet ? walletHint.usedWallet.id : primaryW.id;
       if (!desc) desc = type === 'income' ? 'Pemasukan' : (type === 'savings' ? 'Tabungan' : 'Pengeluaran');
       desc = desc.charAt(0).toUpperCase() + desc.slice(1);
       desc = applyDescriptionRules(desc, seg);
 
       const categoryId = matchUserCategoryForChat(desc + ' ' + seg, type);
-      items.push({ date: dateISO, type, amount: amtInfo.amount, description: desc, categoryId });
+      items.push({ date: dateISO, type, amount: amtInfo.amount, description: desc, categoryId, walletId });
     }
 
     if (items.length === 0) return { kind: 'unrecognized', items: [] };
@@ -2421,7 +2507,33 @@ function jsonOut(obj) {
     const parsed = parseIndonesianChat(text);
     let botMsg = null;
 
-    if (parsed.kind === 'summary') {
+    if (parsed.kind === 'wallets') {
+      const wb = computeWalletBalances();
+      const targetList = parsed.queryWallet ? wb.list.filter(w => w.id === parsed.queryWallet) : wb.list;
+      botMsg = {
+        role: 'bot',
+        text: parsed.queryWallet
+          ? `Saldo ${getWalletName(parsed.queryWallet)} saat ini:`
+          : `Ringkasan saldo semua dompet & rekening:`,
+        summaryHtml: `
+          <div class="chat-tx-card text-xs tabular stack-xs">
+            ${targetList.map(w => `
+              <div class="row-between">
+                <span class="muted">${esc(w.name)}${w.id === MAIN_WALLET_ID || w.isPrimary ? ' (Utama)' : ''}</span>
+                <strong class="${w.balance < 0 ? 'text-error' : ''}">${formatRp(w.balance)}</strong>
+              </div>
+            `).join('')}
+            ${!parsed.queryWallet ? `
+              <div class="divider" style="margin:4px 0;"></div>
+              <div class="row-between">
+                <span class="font-bold">Total Saldo</span>
+                <strong class="text-primary">${formatRp(wb.totalBalance)}</strong>
+              </div>
+            ` : ''}
+          </div>
+        `
+      };
+    } else if (parsed.kind === 'summary') {
       const cycle = getCycleInfo(selectedCycle.year, selectedCycle.month);
       const s = computeCycleSummary(cycle);
       botMsg = {
@@ -2449,6 +2561,9 @@ function jsonOut(obj) {
             <div>• <strong>nabung 500rb</strong> → Tabungan (Achievement, bukan pengeluaran)</div>
             <div>• <strong>kemarin makanan kucing 125k</strong> → Tanggal kemarin, cocok kategori otomatis</div>
             <div>• <strong>kopi 35rb, bensin 50rb</strong> → Catat banyak transaksi sekaligus</div>
+            <div>• <strong>kopi 35rb pakai gopay</strong> → Pengeluaran dari dompet tertentu</div>
+            <div>• <strong>pindah 500rb dari rekening utama ke gopay</strong> → Transfer antar dompet</div>
+            <div>• <strong>saldo dompet</strong> → Cek saldo semua rekening &amp; dompet</div>
             <div>• <strong>sisa budget</strong> → Cek sisa anggaran &amp; tabungan siklus ini</div>
           </div>
         `
@@ -2466,17 +2581,35 @@ function jsonOut(obj) {
         }
         const finalDate = (overrides && overrides.date) ? overrides.date : item.date;
         const id = uid();
-        state.transactions.push({
-          id,
-          date: finalDate,
-          type: finalType,
-          amount: item.amount,
-          categoryId: finalCatId,
-          description: item.description,
-          rawDescription: text,
-          source: 'chat',
-          fingerprint: makeFingerprint(finalDate, finalType, item.amount, item.description)
-        });
+        if (item.type === 'transfer') {
+          state.transactions.push({
+            id,
+            date: finalDate,
+            type: 'transfer',
+            amount: item.amount,
+            categoryId: null,
+            fromWalletId: item.fromWalletId,
+            toWalletId: item.toWalletId,
+            walletId: item.fromWalletId,
+            description: item.description,
+            rawDescription: text,
+            source: 'chat',
+            fingerprint: makeFingerprint(finalDate, 'transfer', item.amount, item.description)
+          });
+        } else {
+          state.transactions.push({
+            id,
+            date: finalDate,
+            type: finalType,
+            amount: item.amount,
+            categoryId: finalCatId,
+            walletId: item.walletId || getPrimaryWallet().id,
+            description: item.description,
+            rawDescription: text,
+            source: 'chat',
+            fingerprint: makeFingerprint(finalDate, finalType, item.amount, item.description)
+          });
+        }
         createdIds.push(id);
         if (!latestDate || finalDate > latestDate) latestDate = finalDate;
       }
@@ -2511,11 +2644,31 @@ function jsonOut(obj) {
       if (!tx) {
         return `<div class="chat-tx-card text-xs muted"><em>Transaksi ini sudah dibatalkan / dihapus.</em></div>`;
       }
+      ensureWallets();
+      if (tx.type === 'transfer') {
+        return `
+          <div class="chat-tx-card" data-chat-tx-id="${esc(tx.id)}">
+            <div class="row-between">
+              <div class="row-wrap" style="gap:6px;">
+                <span class="badge badge-primary">Transfer</span>
+                <span class="text-xs muted tabular">${formatDateID(tx.date)}</span>
+              </div>
+              <strong class="tabular text-sm">${formatRp(tx.amount)}</strong>
+            </div>
+            <div class="font-bold text-sm budget-cat-name">${esc(getWalletName(tx.fromWalletId))} → ${esc(getWalletName(tx.toWalletId))}</div>
+            <div class="row-between" style="gap:6px;">
+              <span class="text-xs muted">Saldo kedua dompet sudah diperbarui</span>
+              <button type="button" class="btn btn-danger-ghost btn-sm chat-undo-tx" data-tx-id="${esc(tx.id)}">Batalkan</button>
+            </div>
+          </div>
+        `;
+      }
       const cats = getCategoryListForType(tx.type);
       const needsCat = !tx.categoryId;
       const badgeCls = tx.type === 'income' ? 'badge-success' : (tx.type === 'savings' ? 'badge-savings' : 'badge-error');
       const amtCls = tx.type === 'income' ? 'text-success' : (tx.type === 'savings' ? 'text-savings' : '');
       const amtPrefix = tx.type === 'income' ? '+' : (tx.type === 'savings' ? '↗ ' : '-');
+      const curWalletId = tx.walletId || getPrimaryWallet().id;
       return `
         <div class="chat-tx-card" data-chat-tx-id="${esc(tx.id)}">
           <div class="row-between">
@@ -2530,10 +2683,13 @@ function jsonOut(obj) {
             </strong>
           </div>
           <div class="font-bold text-sm budget-cat-name">${esc(tx.description)}</div>
-          <div class="row-between" style="gap:6px;">
-            <select class="input input-sm chat-tx-cat" data-tx-id="${esc(tx.id)}" style="flex:1; min-width:140px; ${needsCat && tx.type !== 'savings' ? 'border-color:var(--warning);' : ''}">
+          <div class="row-wrap" style="gap:6px;">
+            <select class="input input-sm chat-tx-cat" data-tx-id="${esc(tx.id)}" style="flex:1; min-width:120px; ${needsCat && tx.type !== 'savings' ? 'border-color:var(--warning);' : ''}">
               <option value="">${tx.type === 'savings' ? '-- Pilih Pos Tabungan --' : '-- Pilih Kategori --'}</option>
               ${cats.map(c => `<option value="${esc(c.id)}" ${tx.categoryId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+            </select>
+            <select class="input input-sm chat-tx-wallet" data-tx-id="${esc(tx.id)}" style="width:auto; max-width:150px;" aria-label="Dompet">
+              ${state.wallets.map(w => `<option value="${esc(w.id)}" ${curWalletId === w.id ? 'selected' : ''}>${esc(w.name)}</option>`).join('')}
             </select>
             <button type="button" class="btn btn-danger-ghost btn-sm chat-undo-tx" data-tx-id="${esc(tx.id)}">Batalkan</button>
           </div>
@@ -2551,6 +2707,16 @@ function jsonOut(obj) {
         tx.categoryId = e.target.value || null;
         saveState();
         showToast(tx.categoryId ? 'Kategori disimpan.' : 'Kategori dikosongkan.');
+        onUpdate();
+      });
+    });
+    container.querySelectorAll('.chat-tx-wallet').forEach(sel => {
+      sel.addEventListener('change', (e) => {
+        const tx = state.transactions.find(t => t.id === sel.dataset.txId);
+        if (!tx) return;
+        tx.walletId = e.target.value || getPrimaryWallet().id;
+        saveState();
+        showToast('Dompet diperbarui.');
         onUpdate();
       });
     });
@@ -2642,6 +2808,7 @@ function jsonOut(obj) {
     let totalExpense = 0, totalIncome = 0, totalSavings = 0;
     let uncatExpense = 0, uncatExpenseCount = 0, uncatIncomeCount = 0, uncatSavings = 0, uncatSavingsCount = 0;
     for (const t of txs) {
+      if (t.type === 'transfer') continue;
       const amt = Number(t.amount) || 0;
       if (t.type === 'income') {
         totalIncome += amt;
@@ -2765,16 +2932,12 @@ function jsonOut(obj) {
     const isOver = opts.isOver !== undefined ? !!opts.isOver : pctSpent > 100;
     const fillPct = Math.min(100, Math.max(0, Number(pctSpent) || 0));
     const pctLabel = `${Math.round(Number(pctSpent) || 0)}%`;
-    const markerHtml = pacePct !== null && pacePct !== undefined
-      ? `<span class="pace-marker" style="left:${pacePct.toFixed(2)}%;" title="Hari ini (${Math.round(pacePct)}% siklus)" aria-hidden="true"></span>`
-      : '';
     return `
       <div class="pace-bar-row">
         <div class="pace-track ${large ? 'pace-track-lg' : ''}" role="progressbar" aria-valuenow="${Math.round(fillPct)}" aria-valuemin="0" aria-valuemax="100">
           <div class="pace-track-inner">
             <div class="pace-fill ${isOver ? 'pace-fill-over' : ''}" style="width:${fillPct.toFixed(1)}%;"></div>
           </div>
-          ${markerHtml}
         </div>
         <span class="pace-pct tabular ${isOver ? 'text-error' : ''}">${pctLabel}</span>
       </div>
@@ -3389,7 +3552,7 @@ function jsonOut(obj) {
             </span>
             <span class="tabular">
               ${s.cycleStatus === 'active'
-                ? `Reset <strong style="color:var(--text);">${s.daysRemaining} hari lagi</strong> · Garis = Hari ini`
+                ? `Reset <strong style="color:var(--text);">${s.daysRemaining} hari lagi</strong>`
                 : (s.cycleStatus === 'past' ? 'Siklus selesai' : 'Siklus mendatang')}
             </span>
           </div>
@@ -3411,6 +3574,38 @@ function jsonOut(obj) {
             <div class="kpi-sub tabular">Sisa bersih setelah nabung: <strong style="color:var(--text);">${formatRp(s.freeCashAfterSavings, true)}</strong></div>
           </div>
         </div>
+
+        ${(() => {
+          const wb = computeWalletBalances();
+          return `
+            <div class="card card-pad stack-sm">
+              <div class="row-between" style="flex-wrap:wrap; gap:8px;">
+                <div>
+                  <div class="row-wrap" style="gap:8px;">
+                    <h2 class="h2">Dompet &amp; Rekening</h2>
+                    <span class="badge badge-neutral tabular">Total: ${formatRp(wb.totalBalance)}</span>
+                  </div>
+                  <div class="text-xs muted">Gaji masuk ke rekening utama, lalu bisa dipindah ke dompet lain.</div>
+                </div>
+                <div class="row-wrap" style="gap:6px;">
+                  ${wb.list.length >= 2 ? `<button id="btn-wallet-transfer" class="btn btn-secondary btn-sm">Transfer</button>` : ''}
+                  <button id="btn-add-wallet" class="btn btn-primary btn-sm">+ Dompet</button>
+                </div>
+              </div>
+              <div class="wallet-grid">
+                ${wb.list.map(w => `
+                  <button type="button" class="wallet-card-item edit-wallet-btn" data-wallet-id="${esc(w.id)}">
+                    <div class="row-between" style="gap:6px;">
+                      <span class="font-bold text-sm truncate">${esc(w.name)}</span>
+                      ${w.id === MAIN_WALLET_ID || w.isPrimary ? `<span class="badge badge-primary" style="font-size:10px; padding:1px 6px;">Utama</span>` : `<span class="text-xs muted">${esc(WALLET_TYPE_LABELS[w.type] || 'Dompet')}</span>`}
+                    </div>
+                    <div class="kpi-value tabular ${w.balance < 0 ? 'text-error' : ''}" style="font-size:18px; margin-top:6px;">${formatRp(w.balance)}</div>
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+          `;
+        })()}
 
         <div class="two-col-main">
           <div class="card card-pad stack-sm">
@@ -3462,8 +3657,10 @@ function jsonOut(obj) {
     const incomeTarget = s.budgetObj.incomeTarget || 0;
     const unallocated = incomeTarget - s.totalBudget - s.savingsTarget;
 
-    const rowsHtml = s.categoryRows.map(cat => {
+    const rowsHtml = s.categoryRows.map((cat, idx) => {
       const sharePct = incomeTarget > 0 ? ((cat.budget / incomeTarget) * 100).toFixed(1) : '0.0';
+      const isFirst = idx === 0;
+      const isLast = idx === s.categoryRows.length - 1;
       return `
         <div class="surface-subtle budget-cat-card" data-budget-cat-card="${esc(cat.id)}">
           <div class="budget-cat-head">
@@ -3475,6 +3672,12 @@ function jsonOut(obj) {
               </div>
             </div>
             <div class="row" style="gap:2px; flex-shrink:0;">
+              <button type="button" class="btn btn-ghost btn-icon move-cat-btn" data-cat-id="${esc(cat.id)}" data-dir="-1" title="Geser naik" aria-label="Geser ${esc(cat.name)} naik" ${isFirst ? 'disabled' : ''}>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"></polyline></svg>
+              </button>
+              <button type="button" class="btn btn-ghost btn-icon move-cat-btn" data-cat-id="${esc(cat.id)}" data-dir="1" title="Geser turun" aria-label="Geser ${esc(cat.name)} turun" ${isLast ? 'disabled' : ''}>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+              </button>
               <button class="btn btn-ghost btn-icon edit-cat-btn" data-cat-id="${esc(cat.id)}" title="Edit nama/simbol/kata kunci kategori">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
               </button>
@@ -3821,6 +4024,7 @@ function jsonOut(obj) {
       g.items.push(t);
       if (t.type === 'income') g.income += t.amount;
       else if (t.type === 'savings') g.savings += t.amount;
+      else if (t.type === 'transfer') { /* transfer does not count as expense/income */ }
       else g.expense += t.amount;
     }
     return Array.from(groupsMap.values()).sort((a, b) => b.weekNum - a.weekNum);
@@ -3868,6 +4072,34 @@ function jsonOut(obj) {
         : (txWeekOpenMap[wkKey] !== undefined ? txWeekOpenMap[wkKey] : idx === 0);
 
       const itemsHtml = w.items.map(t => {
+        if (t.type === 'transfer') {
+          return `
+            <div class="tx-row" data-tx-row="${esc(t.id)}">
+              <div class="tx-row-top">
+                <span class="tx-row-icon" style="background:var(--primary-soft, #eef2ff); color:var(--primary); display:inline-flex; align-items:center; justify-content:center; border-radius:10px; width:34px; height:34px; font-weight:700;">⇄</span>
+                <div style="min-width:0; flex:1;" title="${esc(t.rawDescription || t.description)}">
+                  <div class="font-bold text-sm budget-cat-name">${esc(t.description || (`Transfer ${getWalletName(t.fromWalletId)} → ${getWalletName(t.toWalletId)}`))}</div>
+                </div>
+                <div class="tabular font-bold text-sm" style="white-space:nowrap; flex-shrink:0;">
+                  ${formatRp(t.amount)}
+                </div>
+              </div>
+              <div class="tx-row-bottom">
+                <span class="text-xs muted tabular" style="white-space:nowrap;">${formatDateID(t.date)}</span>
+                <span class="badge badge-primary" style="font-size:10.5px; padding:2px 6px;">Transfer</span>
+                <span class="wallet-pill">${esc(getWalletName(t.fromWalletId))} → ${esc(getWalletName(t.toWalletId))}</span>
+                <div class="row" style="gap:2px; flex-shrink:0; margin-left:auto;">
+                  <button class="btn btn-ghost btn-icon edit-tx-btn" data-tx-id="${esc(t.id)}" title="Edit">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
+                  </button>
+                  <button class="btn btn-danger-ghost btn-icon delete-tx-btn" data-tx-id="${esc(t.id)}" title="Hapus">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path></svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+          `;
+        }
         const cats = getCategoryListForType(t.type);
         const cat = getCategoryById(t.categoryId, t.type);
         const needsCat = !t.categoryId && t.type !== 'savings';
@@ -3888,6 +4120,7 @@ function jsonOut(obj) {
             <div class="tx-row-bottom">
               <span class="text-xs muted tabular" style="white-space:nowrap;">${formatDateID(t.date)}</span>
               ${t.type === 'savings' ? `<span class="badge badge-savings" style="font-size:10.5px; padding:2px 6px;">Tabungan</span>` : ''}
+              <span class="wallet-pill">${esc(getWalletName(t.walletId))}</span>
               <select class="input input-sm tx-cat-select inline-tx-cat" style="${needsCat ? 'border-color:var(--warning); font-weight:600;' : ''}" data-tx-id="${esc(t.id)}" aria-label="Kategori ${esc(t.description)}">
                 <option value="">${placeholderOpt}</option>
                 ${cats.map(c => `<option value="${esc(c.id)}" ${t.categoryId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
@@ -3941,6 +4174,7 @@ function jsonOut(obj) {
               <option value="expense" ${txFilters.type === 'expense' ? 'selected' : ''}>Pengeluaran</option>
               <option value="savings" ${txFilters.type === 'savings' ? 'selected' : ''}>Tabungan</option>
               <option value="income" ${txFilters.type === 'income' ? 'selected' : ''}>Pemasukan</option>
+              <option value="transfer" ${txFilters.type === 'transfer' ? 'selected' : ''}>Transfer Dompet</option>
             </select>
             <select id="tx-filter-cat" class="input input-sm" style="width:auto;">${catFilterOptions}</select>
           </div>
@@ -4241,6 +4475,95 @@ function jsonOut(obj) {
     });
   }
 
+  function openWalletModal(walletId = null) {
+    ensureWallets();
+    const existing = walletId ? state.wallets.find(w => w.id === walletId) : null;
+    const isPrimary = Boolean(existing && (existing.id === MAIN_WALLET_ID || existing.isPrimary));
+    const wb = computeWalletBalances();
+    const currentBal = existing ? (wb.byId[existing.id] || 0) : 0;
+
+    openModal(`
+      <div class="stack-sm">
+        <div class="row-between">
+          <h3 class="h2">${existing ? 'Edit Dompet / Rekening' : 'Tambah Dompet Baru'}</h3>
+          <button type="button" id="modal-close-x" class="btn btn-ghost btn-icon">✕</button>
+        </div>
+        <form id="form-wallet" class="stack-sm">
+          <div class="stack-xs">
+            <label class="text-xs muted font-bold" for="wallet-name">Nama Dompet / Rekening</label>
+            <input id="wallet-name" type="text" required class="input" value="${esc(existing ? existing.name : '')}" placeholder="Misal: GoPay, OVO, Cash, Bank Jago..." />
+          </div>
+          <div class="two-col" style="gap:10px;">
+            <div class="stack-xs">
+              <label class="text-xs muted font-bold" for="wallet-type">Jenis</label>
+              <select id="wallet-type" class="input" ${isPrimary ? 'disabled' : ''}>
+                <option value="bank" ${(existing?.type || 'ewallet') === 'bank' ? 'selected' : ''}>Rekening Bank</option>
+                <option value="ewallet" ${(existing?.type || 'ewallet') === 'ewallet' ? 'selected' : ''}>E-Wallet</option>
+                <option value="cash" ${(existing?.type || 'ewallet') === 'cash' ? 'selected' : ''}>Uang Tunai</option>
+                <option value="other" ${(existing?.type || 'ewallet') === 'other' ? 'selected' : ''}>Dompet Lain</option>
+              </select>
+            </div>
+            <div class="stack-xs">
+              <label class="text-xs muted font-bold" for="wallet-init">Saldo Awal (Rp)</label>
+              <input id="wallet-init" type="text" inputmode="numeric" class="input text-right tabular font-bold" value="${existing ? (Number(existing.initialBalance) || 0).toLocaleString('id-ID') : '0'}" placeholder="0" />
+            </div>
+          </div>
+          ${existing ? `<div class="surface-subtle text-xs muted" style="padding:8px 10px;">Saldo berjalan saat ini: <strong class="tabular" style="color:var(--text);">${formatRp(currentBal)}</strong></div>` : ''}
+          <div class="row-between" style="padding-top:6px;">
+            ${existing && !isPrimary ? `<button type="button" id="btn-delete-wallet" class="btn btn-danger-ghost btn-sm">Hapus</button>` : '<span></span>'}
+            <div class="row" style="gap:8px;">
+              <button type="button" id="modal-cancel" class="btn btn-secondary">Batal</button>
+              <button type="submit" class="btn btn-primary">${existing ? 'Simpan' : 'Tambah Dompet'}</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    `);
+
+    const initInput = document.getElementById('wallet-init');
+    initInput?.addEventListener('input', () => {
+      const digits = initInput.value.replace(/[^0-9]/g, '');
+      initInput.value = digits ? Number(digits).toLocaleString('id-ID') : '0';
+    });
+
+    document.getElementById('modal-close-x')?.addEventListener('click', closeModal);
+    document.getElementById('modal-cancel')?.addEventListener('click', closeModal);
+    document.getElementById('btn-delete-wallet')?.addEventListener('click', () => {
+      if (!confirm(`Hapus dompet "${existing.name}"? Transaksi di dompet ini akan dipindahkan ke Rekening Utama.`)) return;
+      const primaryId = getPrimaryWallet().id;
+      for (const t of state.transactions) {
+        if (t.walletId === existing.id) t.walletId = primaryId;
+        if (t.fromWalletId === existing.id) t.fromWalletId = primaryId;
+        if (t.toWalletId === existing.id) t.toWalletId = primaryId;
+      }
+      state.wallets = state.wallets.filter(w => w.id !== existing.id);
+      saveState();
+      closeModal();
+      renderAll();
+      showToast('Dompet dihapus.');
+    });
+
+    document.getElementById('form-wallet')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = (document.getElementById('wallet-name').value || '').trim();
+      const type = isPrimary ? 'bank' : (document.getElementById('wallet-type').value || 'ewallet');
+      const initialBalance = Number((initInput.value || '0').replace(/[^0-9]/g, '')) || 0;
+      if (!name) return;
+      if (existing) {
+        existing.name = name;
+        existing.type = type;
+        existing.initialBalance = initialBalance;
+        showToast('Dompet diperbarui.');
+      } else {
+        state.wallets.push({ id: 'wal_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6), name, type, initialBalance, isPrimary: false });
+        showToast(`Dompet "${name}" ditambahkan.`);
+      }
+      saveState();
+      closeModal();
+      renderAll();
+    });
+  }
+
   function openTransactionModal(txId = null, initialMode = 'chat', initialType = 'expense') {
     const existing = txId ? state.transactions.find(t => t.id === txId) : null;
     let activeMode = existing ? 'manual' : initialMode;
@@ -4293,6 +4616,8 @@ function jsonOut(obj) {
               <button type="button" class="chat-chip" data-sample="gajian 9,6juta">gajian 9,6juta</button>
               <button type="button" class="chat-chip" data-sample="beli kopi 50rb">beli kopi 50rb</button>
               <button type="button" class="chat-chip" data-sample="nabung 500rb">nabung 500rb</button>
+              <button type="button" class="chat-chip" data-sample="pindah 200rb ke ">transfer dompet</button>
+              <button type="button" class="chat-chip" data-sample="saldo dompet">saldo dompet</button>
               <button type="button" class="chat-chip" data-sample="sisa budget">sisa budget</button>
             </div>
             <form id="form-modal-chat" class="quick-chat-bar">
@@ -4351,6 +4676,10 @@ function jsonOut(obj) {
                   <input type="radio" name="txType" value="savings" ${initType === 'savings' ? 'checked' : ''} />
                   <div class="type-option-box">Tabungan</div>
                 </label>
+                <label class="type-option">
+                  <input type="radio" name="txType" value="transfer" ${initType === 'transfer' ? 'checked' : ''} />
+                  <div class="type-option-box">Transfer</div>
+                </label>
               </div>
 
               <div class="two-col" style="gap:10px;">
@@ -4364,14 +4693,39 @@ function jsonOut(obj) {
                 </div>
               </div>
 
-              <div class="stack-xs">
+              <div id="tx-wallet-single-wrap" class="stack-xs ${initType === 'transfer' ? 'hidden' : ''}">
+                <label id="tx-wallet-label" class="text-xs muted font-bold">${initType === 'income' ? 'Masuk ke Rekening / Dompet' : 'Sumber Dompet / Rekening'}</label>
+                <select id="tx-wallet" class="input">
+                  ${state.wallets.map(w => `<option value="${esc(w.id)}" ${(existing?.walletId || getPrimaryWallet().id) === w.id ? 'selected' : ''}>${esc(w.name)}${w.id === MAIN_WALLET_ID || w.isPrimary ? ' (Utama)' : ''}</option>`).join('')}
+                </select>
+              </div>
+
+              <div id="tx-transfer-wrap" class="two-col ${initType === 'transfer' ? '' : 'hidden'}" style="gap:10px;">
+                <div class="stack-xs">
+                  <label class="text-xs muted font-bold">Dari Dompet</label>
+                  <select id="tx-from-wallet" class="input">
+                    ${state.wallets.map(w => `<option value="${esc(w.id)}" ${(existing?.fromWalletId || getPrimaryWallet().id) === w.id ? 'selected' : ''}>${esc(w.name)}</option>`).join('')}
+                  </select>
+                </div>
+                <div class="stack-xs">
+                  <label class="text-xs muted font-bold">Ke Dompet</label>
+                  <select id="tx-to-wallet" class="input">
+                    ${state.wallets.map((w, idx) => {
+                      const defTo = existing?.toWalletId || (state.wallets[1]?.id || w.id);
+                      return `<option value="${esc(w.id)}" ${defTo === w.id ? 'selected' : ''}>${esc(w.name)}</option>`;
+                    }).join('')}
+                  </select>
+                </div>
+              </div>
+
+              <div id="tx-cat-wrap" class="stack-xs ${initType === 'transfer' ? 'hidden' : ''}">
                 <label id="tx-cat-label" class="text-xs muted font-bold">${initType === 'savings' ? 'Pos / Tujuan Tabungan' : 'Kategori Anggaran'}</label>
                 <select id="tx-category" class="input"></select>
               </div>
 
               <div class="stack-xs">
                 <label class="text-xs muted font-bold">Keterangan / Catatan</label>
-                <input id="tx-desc" type="text" required class="input" value="${esc(existing ? existing.description : '')}" placeholder="${initType === 'savings' ? 'Misal: Setor dana darurat, Nabung Bibit...' : 'Misal: Makan siang, Bayar kos, Gaji...'}" />
+                <input id="tx-desc" type="text" class="input" value="${esc(existing ? existing.description : '')}" placeholder="${initType === 'transfer' ? 'Opsional (misal: Top up GoPay bulanan)' : (initType === 'savings' ? 'Misal: Setor dana darurat, Nabung Bibit...' : 'Misal: Makan siang, Bayar kos, Gaji...')}" />
               </div>
 
               <div class="row" style="justify-content:flex-end; padding-top:6px;">
@@ -4386,8 +4740,21 @@ function jsonOut(obj) {
 
         const catSelect = document.getElementById('tx-category');
         const catLabel = document.getElementById('tx-cat-label');
+        const catWrap = document.getElementById('tx-cat-wrap');
+        const walletSingleWrap = document.getElementById('tx-wallet-single-wrap');
+        const walletLabel = document.getElementById('tx-wallet-label');
+        const transferWrap = document.getElementById('tx-transfer-wrap');
         const descInput = document.getElementById('tx-desc');
         function populateCats(type, selectedId) {
+          const isTf = type === 'transfer';
+          catWrap?.classList.toggle('hidden', isTf);
+          walletSingleWrap?.classList.toggle('hidden', isTf);
+          transferWrap?.classList.toggle('hidden', !isTf);
+          if (walletLabel) walletLabel.textContent = type === 'income' ? 'Masuk ke Rekening / Dompet' : 'Sumber Dompet / Rekening';
+          if (isTf) {
+            if (descInput) descInput.placeholder = 'Opsional (misal: Top up GoPay bulanan)';
+            return;
+          }
           const list = getCategoryListForType(type);
           const placeholder = type === 'savings' ? '-- Pos Tabungan (Umum) --' : '-- Belum Dikategorikan --';
           if (catLabel) catLabel.textContent = type === 'savings' ? 'Pos / Tujuan Tabungan' : 'Kategori Anggaran';
@@ -4417,15 +4784,32 @@ function jsonOut(obj) {
           const type = document.querySelector('input[name="txType"]:checked').value;
           const date = readDateInputISO('tx-date');
           const amount = Number(amtInput.value.replace(/[^0-9]/g, '')) || 0;
-          const categoryId = catSelect.value || null;
-          const description = document.getElementById('tx-desc').value.trim();
+          const categoryId = type === 'transfer' ? null : (catSelect.value || null);
+          const walletId = document.getElementById('tx-wallet')?.value || getPrimaryWallet().id;
+          const fromWalletId = document.getElementById('tx-from-wallet')?.value || getPrimaryWallet().id;
+          const toWalletId = document.getElementById('tx-to-wallet')?.value || getPrimaryWallet().id;
+          let description = document.getElementById('tx-desc').value.trim();
 
           if (!date) {
             showToast('Format tanggal harus dd/mm/yyyy yang valid (contoh: 17/12/2026).', 'warning');
             return;
           }
-          if (amount <= 0 || !description) {
-            showToast('Lengkapi nominal (> 0) dan keterangan.', 'warning');
+          if (amount <= 0) {
+            showToast('Nominal harus lebih dari 0.', 'warning');
+            return;
+          }
+          if (type === 'transfer') {
+            if (state.wallets.length < 2) {
+              showToast('Tambahkan minimal 1 dompet lain terlebih dahulu untuk transfer.', 'warning');
+              return;
+            }
+            if (fromWalletId === toWalletId) {
+              showToast('Dompet asal dan tujuan tidak boleh sama.', 'warning');
+              return;
+            }
+            if (!description) description = `Transfer ${getWalletName(fromWalletId)} → ${getWalletName(toWalletId)}`;
+          } else if (!description) {
+            showToast('Lengkapi keterangan transaksi.', 'warning');
             return;
           }
 
@@ -4435,16 +4819,25 @@ function jsonOut(obj) {
             existing.amount = amount;
             existing.categoryId = categoryId;
             existing.description = description;
+            if (type === 'transfer') {
+              existing.fromWalletId = fromWalletId;
+              existing.toWalletId = toWalletId;
+              existing.walletId = fromWalletId;
+            } else {
+              existing.walletId = walletId;
+            }
             showToast('Transaksi diperbarui.');
           } else {
             state.transactions.push({
               id: uid(), date, type, amount, categoryId, description,
+              walletId: type === 'transfer' ? fromWalletId : walletId,
+              ...(type === 'transfer' ? { fromWalletId, toWalletId } : {}),
               rawDescription: description, source: 'manual',
               fingerprint: makeFingerprint(date, type, amount, description)
             });
             const txCycle = findCycleForDate(date);
             selectedCycle = { year: txCycle.year, month: txCycle.month };
-            showToast('Transaksi berhasil dicatat.');
+            showToast(type === 'transfer' ? 'Transfer antar dompet dicatat!' : 'Transaksi berhasil dicatat.');
           }
           saveState();
           closeModal();
@@ -4965,6 +5358,11 @@ function jsonOut(obj) {
       document.getElementById('btn-go-uncat')?.addEventListener('click', () => { txFilters = { search: '', type: 'all', category: 'uncategorized' }; currentTab = 'transactions'; renderAll(); });
       document.querySelector('[data-action="go-uncat"]')?.addEventListener('click', () => { txFilters = { search: '', type: 'all', category: 'uncategorized' }; currentTab = 'transactions'; renderAll(); });
       document.getElementById('btn-edit-budget-link')?.addEventListener('click', () => { currentTab = 'budget'; renderAll(); });
+      document.getElementById('btn-add-wallet')?.addEventListener('click', () => openWalletModal(null));
+      document.getElementById('btn-wallet-transfer')?.addEventListener('click', () => openTransactionModal(null, 'manual', 'transfer'));
+      document.querySelectorAll('.edit-wallet-btn').forEach(btn => {
+        btn.addEventListener('click', () => openWalletModal(btn.dataset.walletId));
+      });
       document.getElementById('btn-quick-add-savings')?.addEventListener('click', () => openTransactionModal(null, 'manual', 'savings'));
       document.getElementById('btn-edit-savings-link')?.addEventListener('click', () => {
         currentTab = 'savings';
@@ -5112,6 +5510,20 @@ function jsonOut(obj) {
         renderAll();
       });
 
+      document.querySelectorAll('.move-cat-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const cid = btn.dataset.catId;
+          const dir = Number(btn.dataset.dir) || 0;
+          const idx = state.expenseCategories.findIndex(c => c.id === cid);
+          const targetIdx = idx + dir;
+          if (idx < 0 || targetIdx < 0 || targetIdx >= state.expenseCategories.length) return;
+          const tmp = state.expenseCategories[idx];
+          state.expenseCategories[idx] = state.expenseCategories[targetIdx];
+          state.expenseCategories[targetIdx] = tmp;
+          saveState();
+          renderAll();
+        });
+      });
       document.querySelectorAll('.edit-cat-btn').forEach(btn => btn.addEventListener('click', () => openCategoryModal(btn.dataset.catId)));
       document.querySelectorAll('.delete-cat-btn').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -5688,10 +6100,11 @@ function jsonOut(obj) {
 
     const parsed = parseIndonesianChat(trimmed);
 
-    // 1. Summary / Help quick command hint
-    if (parsed.kind === 'summary' || parsed.kind === 'help') {
+    // 1. Summary / Wallets / Help quick command hint
+    if (parsed.kind === 'summary' || parsed.kind === 'help' || parsed.kind === 'wallets') {
       box.classList.remove('hidden');
-      box.innerHTML = `<div class="chat-pv-hint">${CHAT_HELP_SVG}<span>Tekan <strong>Kirim</strong> untuk ${parsed.kind === 'summary' ? 'cek ringkasan sisa budget' : 'lihat panduan chat'}</span></div>`;
+      const hintLabel = parsed.kind === 'wallets' ? 'cek saldo dompet & rekening' : (parsed.kind === 'summary' ? 'cek ringkasan sisa budget' : 'lihat panduan chat');
+      box.innerHTML = `<div class="chat-pv-hint">${CHAT_HELP_SVG}<span>Tekan <strong>Kirim</strong> untuk ${hintLabel}</span></div>`;
       return;
     }
 
@@ -5719,6 +6132,17 @@ function jsonOut(obj) {
 
     // 3. Amount detected -> floating frosted pastel interactive pills (Money Journal style)
     const first = parsed.items[0];
+    if (first.type === 'transfer') {
+      box.classList.remove('hidden');
+      box.innerHTML = `
+        <div class="chat-pv-row">
+          <span class="chat-pv-pill tabular tone-slate" style="cursor:default;">⇄ ${esc(formatRp(first.amount))}</span>
+          <span class="chat-pv-pill tone-mint" style="cursor:default;">${esc(getWalletName(first.fromWalletId))} → ${esc(getWalletName(first.toWalletId))}</span>
+          <span class="chat-pv-pill tone-slate" style="cursor:default;">${CHAT_CAL_SVG}<span>${esc(formatChatDateLabel(first.date))}</span></span>
+        </div>
+      `;
+      return;
+    }
     const effType = chatDraftOverrides.type || first.type;
     let effCatId = first.categoryId;
     if (chatDraftOverrides.categoryId !== undefined) {
@@ -5760,6 +6184,7 @@ function jsonOut(obj) {
         <button type="button" class="chat-pv-pill ${catTone}" data-pv-action="toggle-cat" title="Tap untuk ganti kategori / pos tabungan">
           ${catIconSvg}<span>${esc(cat ? cat.name : (effType === 'savings' ? 'Pos tabungan' : 'Pilih kategori'))}</span>${CHAT_CHEV_SVG}
         </button>
+        <span class="chat-pv-pill tone-slate" style="cursor:default;" title="Dompet / Rekening">${esc(getWalletName(first.walletId))}</span>
         <button type="button" class="chat-pv-pill tone-slate" data-pv-action="toggle-date" title="Tap untuk ubah Hari ini / Kemarin">
           ${CHAT_CAL_SVG}<span>${esc(formatChatDateLabel(effDate))}</span>${CHAT_CHEV_SVG}
         </button>

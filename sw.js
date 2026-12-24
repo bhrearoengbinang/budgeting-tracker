@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gajianflow-pwa-v26';
+const CACHE_NAME = 'gajianflow-pwa-v29';
 const FONT_CACHE = 'gajianflow-fonts-v2';
 const OCR_CACHE = 'gajianflow-ocr-v1';
 const ASSETS = [
