@@ -373,26 +373,37 @@ function jsonOut(obj) {
     ensureWallets();
     const p = String(phrase || '').toLowerCase().trim();
     if (!p) return null;
-    // 1. Exact or substring match against wallet names (longest name first)
+    const stopWords = new Set(['dompet', 'kantong', 'rekening', 'rek', 'bank', 'uang', 'tabungan', 'saldo', 'akun', 'ke', 'dari']);
     const sorted = [...state.wallets].sort((a, b) => (b.name || '').length - (a.name || '').length);
+    // 1. Exact or whole-name match
     for (const w of sorted) {
       const wn = (w.name || '').toLowerCase().trim();
       if (!wn) continue;
       if (p === wn || new RegExp('\\b' + escapeRegex(wn) + '\\b', 'i').test(p)) return w;
     }
-    // 2. Partial significant word match on custom wallet names
+    // 2. Significant word match on custom wallet names
     for (const w of sorted) {
-      const tokens = (w.name || '').toLowerCase().split(/[^a-z0-9]+/).filter(t => t.length >= 3 && t !== 'dompet' && t !== 'rekening' && t !== 'bank' && t !== 'uang');
+      const tokens = (w.name || '').toLowerCase().split(/[^a-z0-9]+/).filter(t => t.length >= 3 && !stopWords.has(t));
       for (const tok of tokens) {
         if (new RegExp('\\b' + escapeRegex(tok) + '\\b', 'i').test(p)) return w;
       }
     }
-    // 3. Cash aliases
+    // 3. Unique prefix match on cleaned phrase (helps while typing e.g. "gop", "dar", "mak")
+    const pClean = p.split(/[^a-z0-9]+/).filter(t => t && !stopWords.has(t)).join(' ');
+    if (pClean.length >= 3) {
+      const prefixMatches = sorted.filter(w => {
+        const wn = (w.name || '').toLowerCase().trim();
+        const wTokens = wn.split(/[^a-z0-9]+/).filter(t => t.length >= 3 && !stopWords.has(t));
+        return wn.startsWith(pClean) || wTokens.some(t => t.startsWith(pClean));
+      });
+      if (prefixMatches.length === 1) return prefixMatches[0];
+    }
+    // 4. Cash aliases
     if (/\b(cash|tunai|uang\s*tunai|dompet\s*tunai|fisik)\b/i.test(p)) {
       const cashW = state.wallets.find(w => w.type === 'cash' || /(cash|tunai)/i.test(w.name));
       if (cashW) return cashW;
     }
-    // 4. Primary account aliases
+    // 5. Primary account aliases
     if (/\b(rekening\s*utama|rek\s*utama|rekening|rek|utama|gaji|payroll|bca|atm|debit)\b/i.test(p)) {
       return getPrimaryWallet();
     }
@@ -402,8 +413,8 @@ function jsonOut(obj) {
   function extractWalletHintsFromText(text) {
     ensureWallets();
     const s = String(text || '');
-    // Pattern: "dari X ke Y"
-    const fromToMatch = s.match(/\bdari\s+([a-z0-9\s]{2,25}?)\s+ke\s+([a-z0-9\s]{2,25}?)(?=\s+(?:sebesar|senilai|rp\.?|\d|tgl|tanggal|kemarin|hari\s+ini|untuk|buat)|[,;.]|$)/i);
+    // Pattern 1: "dari X ke Y" (supports &, -, / in wallet names and partial Y)
+    const fromToMatch = s.match(/\bdari\s+([a-z0-9\s&\-\/]{2,32}?)\s+ke\s+([a-z0-9\s&\-\/]{1,32}?)(?=\s+(?:sebesar|senilai|rp\.?|\d|tgl|tanggal|kemarin|hari\s+ini|untuk|buat)|[,;.]|$)/i);
     if (fromToMatch) {
       const fromW = matchWalletFromPhrase(fromToMatch[1]);
       const toW = matchWalletFromPhrase(fromToMatch[2]);
@@ -411,19 +422,28 @@ function jsonOut(obj) {
         return { fromWallet: fromW, toWallet: toW, usedWallet: fromW || toW, matchedText: fromToMatch[0] };
       }
     }
-    // Pattern: "pakai/pake/dari/via/lewat <wallet>"
-    const usingMatch = s.match(/\b(?:pakai|pake|dari|via|lewat|pakek|dengan)\s+([a-z0-9][a-z0-9\s]{1,22}?)(?=\s+(?:sebesar|senilai|rp\.?|\d|tgl|tanggal|kemarin|hari\s+ini|ke|untuk|buat)|[,;.]|$)/i);
+    // Pattern 2: "ke Y dari X"
+    const toFromMatch = s.match(/\bke\s+([a-z0-9\s&\-\/]{2,32}?)\s+dari\s+([a-z0-9\s&\-\/]{2,32}?)(?=\s+(?:sebesar|senilai|rp\.?|\d|tgl|tanggal|kemarin|hari\s+ini|untuk|buat)|[,;.]|$)/i);
+    if (toFromMatch) {
+      const toW = matchWalletFromPhrase(toFromMatch[1]);
+      const fromW = matchWalletFromPhrase(toFromMatch[2]);
+      if (fromW || toW) {
+        return { fromWallet: fromW, toWallet: toW, usedWallet: fromW || toW, matchedText: toFromMatch[0] };
+      }
+    }
+    // Pattern 3: "pakai/pake/dari/via/lewat <wallet>"
+    const usingMatch = s.match(/\b(?:pakai|pake|dari|via|lewat|pakek|dengan)\s+([a-z0-9][a-z0-9\s&\-\/]{1,28}?)(?=\s+(?:sebesar|senilai|rp\.?|\d|tgl|tanggal|kemarin|hari\s+ini|ke|untuk|buat)|[,;.]|$)/i);
     if (usingMatch) {
       const w = matchWalletFromPhrase(usingMatch[1]);
       if (w) return { fromWallet: w, toWallet: null, usedWallet: w, matchedText: usingMatch[0] };
     }
-    // Pattern: "ke <wallet>"
-    const toMatch = s.match(/\b(?:ke|masuk\s+ke|top\s*up|topup|isi\s+(?:saldo\s+)?)\s*([a-z0-9][a-z0-9\s]{1,22}?)(?=\s+(?:sebesar|senilai|rp\.?|\d|tgl|tanggal|kemarin|hari\s+ini|dari|untuk|buat)|[,;.]|$)/i);
+    // Pattern 4: "ke <wallet>"
+    const toMatch = s.match(/\b(?:ke|masuk\s+ke|top\s*up|topup|isi\s+(?:saldo\s+)?)\s*([a-z0-9][a-z0-9\s&\-\/]{1,28}?)(?=\s+(?:sebesar|senilai|rp\.?|\d|tgl|tanggal|kemarin|hari\s+ini|dari|untuk|buat)|[,;.]|$)/i);
     if (toMatch) {
       const w = matchWalletFromPhrase(toMatch[1]);
       if (w) return { fromWallet: null, toWallet: w, usedWallet: w, matchedText: toMatch[0] };
     }
-    // Fallback: direct wallet name anywhere in text (skip "gaji" / "bca" generic words)
+    // Fallback: direct wallet name anywhere in text
     const sorted = [...state.wallets].sort((a, b) => (b.name || '').length - (a.name || '').length);
     for (const w of sorted) {
       const wn = (w.name || '').toLowerCase().trim();
@@ -1116,8 +1136,8 @@ function jsonOut(obj) {
   function nextTxType(type) {
     if (type === 'expense') return 'income';
     if (type === 'income') return 'savings';
-    if (type === 'savings') return 'expense';
-    return 'transfer';
+    if (type === 'savings') return (state.wallets && state.wallets.length >= 2) ? 'transfer' : 'expense';
+    return 'expense';
   }
 
   function txTypeLabel(type) {
@@ -2429,36 +2449,39 @@ function jsonOut(obj) {
         .replace(/\s+/g, ' ')
         .trim();
       const walletHint = extractWalletHintsFromText(workNoAmt);
-      const hasTransferCue = /\b(pindah|pindahin|geser|transfer|tf|top\s*up|topup|isi\s+saldo|isi\s+ulang|tarik\s+tunai|tarik\s+atm|ambil\s+cash|ambil\s+tunai)\b/i.test(seg)
+      const hasTransferCue = /\b(pindah|pindahin|mindahin|pindahkan|geser|alihkan|transfer|tf|kirim|top\s*up|topup|isi\s+saldo|isi\s+ulang|tarik\s+tunai|tarik\s+atm|ambil\s+cash|ambil\s+tunai)\b/i.test(seg)
         && !/\b(tf\s*masuk|transfer\s*masuk)\b/i.test(seg);
 
-      // Detect transfer between wallets
+      // Detect transfer between wallets (even when destination wallet isn't matched yet so preview shows Transfer)
       const primaryW = getPrimaryWallet();
       let isTransfer = false;
       let fromWalletId = primaryW.id;
       let toWalletId = null;
 
       if (hasTransferCue && state.wallets.length >= 2) {
+        isTransfer = true;
         if (walletHint.fromWallet && walletHint.toWallet && walletHint.fromWallet.id !== walletHint.toWallet.id) {
-          isTransfer = true;
           fromWalletId = walletHint.fromWallet.id;
           toWalletId = walletHint.toWallet.id;
         } else if (walletHint.toWallet && walletHint.toWallet.id !== primaryW.id) {
-          isTransfer = true;
           fromWalletId = primaryW.id;
           toWalletId = walletHint.toWallet.id;
+        } else if (walletHint.fromWallet) {
+          fromWalletId = walletHint.fromWallet.id;
+          toWalletId = null;
         } else if (/\b(tarik\s+tunai|tarik\s+atm|ambil\s+cash|ambil\s+tunai)\b/i.test(seg)) {
           const cashW = state.wallets.find(w => w.type === 'cash' || /(cash|tunai)/i.test(w.name));
           if (cashW && cashW.id !== primaryW.id) {
-            isTransfer = true;
             fromWalletId = primaryW.id;
             toWalletId = cashW.id;
           }
         }
       }
 
-      if (isTransfer && toWalletId) {
-        const desc = `Transfer ${getWalletName(fromWalletId)} → ${getWalletName(toWalletId)}`;
+      if (isTransfer) {
+        const desc = toWalletId
+          ? `Transfer ${getWalletName(fromWalletId)} → ${getWalletName(toWalletId)}`
+          : `Transfer dari ${getWalletName(fromWalletId)}`;
         items.push({ date: dateISO, type: 'transfer', amount: amtInfo.amount, description: desc, categoryId: null, fromWalletId, toWalletId, walletId: fromWalletId });
         continue;
       }
@@ -2580,23 +2603,38 @@ function jsonOut(obj) {
           finalCatId = matchUserCategoryForChat(item.description + ' ' + text, finalType);
         }
         const finalDate = (overrides && overrides.date) ? overrides.date : item.date;
-        const id = uid();
-        if (item.type === 'transfer') {
+        if (finalType === 'transfer') {
+          ensureWallets();
+          const finalFromId = (overrides && overrides.fromWalletId) ? overrides.fromWalletId : (item.fromWalletId || item.walletId || getPrimaryWallet().id);
+          const finalToId = (overrides && overrides.toWalletId) ? overrides.toWalletId : item.toWalletId;
+          if (!finalToId || finalFromId === finalToId) {
+            botMsg = {
+              role: 'bot',
+              text: 'Dompet/kantong tujuan belum dipilih atau sama dengan dompet asal. Ketik mis. "pindah 50rb dari rekening utama ke kantong ..." atau tap pill Tujuan di atas bar chat.'
+            };
+            chatHistory.push(botMsg);
+            lastQuickChatReply = { userText: text, botMsg };
+            return botMsg;
+          }
+          const tfDesc = `Transfer ${getWalletName(finalFromId)} → ${getWalletName(finalToId)}`;
+          const id = uid();
           state.transactions.push({
             id,
             date: finalDate,
             type: 'transfer',
             amount: item.amount,
             categoryId: null,
-            fromWalletId: item.fromWalletId,
-            toWalletId: item.toWalletId,
-            walletId: item.fromWalletId,
-            description: item.description,
+            fromWalletId: finalFromId,
+            toWalletId: finalToId,
+            walletId: finalFromId,
+            description: tfDesc,
             rawDescription: text,
             source: 'chat',
-            fingerprint: makeFingerprint(finalDate, 'transfer', item.amount, item.description)
+            fingerprint: makeFingerprint(finalDate, 'transfer', item.amount, tfDesc)
           });
+          createdIds.push(id);
         } else {
+          const id = uid();
           state.transactions.push({
             id,
             date: finalDate,
@@ -2609,8 +2647,8 @@ function jsonOut(obj) {
             source: 'chat',
             fingerprint: makeFingerprint(finalDate, finalType, item.amount, item.description)
           });
+          createdIds.push(id);
         }
-        createdIds.push(id);
         if (!latestDate || finalDate > latestDate) latestDate = finalDate;
       }
       if (latestDate) {
@@ -6068,14 +6106,14 @@ function jsonOut(obj) {
     });
   });
 
-  let chatDraftOverrides = { type: null, categoryId: undefined, date: null };
-  let chatPickerOpen = false;
+  let chatDraftOverrides = { type: null, categoryId: undefined, date: null, fromWalletId: null, toWalletId: null };
+  let chatPickerOpen = false; // false | 'cat' | 'from-wallet' | 'to-wallet'
   const CHAT_CHEV_SVG = '<svg class="chat-pv-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>';
   const CHAT_HELP_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>';
   const CHAT_CAL_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>';
 
   function resetChatDraftOverrides() {
-    chatDraftOverrides = { type: null, categoryId: undefined, date: null };
+    chatDraftOverrides = { type: null, categoryId: undefined, date: null, fromWalletId: null, toWalletId: null };
     chatPickerOpen = false;
   }
 
@@ -6132,25 +6170,56 @@ function jsonOut(obj) {
 
     // 3. Amount detected -> floating frosted pastel interactive pills (Money Journal style)
     const first = parsed.items[0];
-    if (first.type === 'transfer') {
+    const effType = chatDraftOverrides.type || first.type;
+    const effDate = chatDraftOverrides.date || first.date;
+
+    if (effType === 'transfer') {
+      ensureWallets();
+      const effFromId = chatDraftOverrides.fromWalletId || first.fromWalletId || first.walletId || getPrimaryWallet().id;
+      const effToId = chatDraftOverrides.toWalletId || first.toWalletId || null;
+      const walletPickerHtml = (chatPickerOpen === 'from-wallet' || chatPickerOpen === 'to-wallet') ? (() => {
+        const role = chatPickerOpen === 'from-wallet' ? 'from' : 'to';
+        const selectedId = role === 'from' ? effFromId : effToId;
+        const excludeId = role === 'from' ? effToId : effFromId;
+        const list = state.wallets.filter(w => w.id !== excludeId);
+        return `
+          <div class="chat-pv-picker" role="listbox" aria-label="Pilih kantong ${role === 'from' ? 'asal' : 'tujuan'}">
+            ${(list.length ? list : state.wallets).map(w => `
+              <button type="button" class="chat-pv-pick-opt ${w.id === selectedId ? 'active' : ''}" data-pv-wallet-role="${role}" data-pv-pick-wallet="${esc(w.id)}">
+                <span>${esc(w.name)}</span>
+              </button>
+            `).join('')}
+          </div>
+        `;
+      })() : '';
+
       box.classList.remove('hidden');
       box.innerHTML = `
+        ${walletPickerHtml}
         <div class="chat-pv-row">
-          <span class="chat-pv-pill tabular tone-slate" style="cursor:default;">⇄ ${esc(formatRp(first.amount))}</span>
-          <span class="chat-pv-pill tone-mint" style="cursor:default;">${esc(getWalletName(first.fromWalletId))} → ${esc(getWalletName(first.toWalletId))}</span>
-          <span class="chat-pv-pill tone-slate" style="cursor:default;">${CHAT_CAL_SVG}<span>${esc(formatChatDateLabel(first.date))}</span></span>
+          <button type="button" class="chat-pv-pill tabular tone-sky" data-pv-action="toggle-type" title="Tap untuk ubah tipe transaksi">
+            <span>⇄ ${esc(formatRp(first.amount))}</span>${CHAT_CHEV_SVG}
+          </button>
+          <button type="button" class="chat-pv-pill tone-slate" data-pv-action="pick-from-wallet" title="Tap untuk pilih kantong asal">
+            <span>Dari: ${esc(getWalletName(effFromId))}</span>${CHAT_CHEV_SVG}
+          </button>
+          <button type="button" class="chat-pv-pill ${effToId ? 'tone-mint' : 'tone-honey'}" data-pv-action="pick-to-wallet" title="Tap untuk pilih kantong tujuan">
+            <span>Ke: ${esc(effToId ? getWalletName(effToId) : 'Pilih tujuan')}</span>${CHAT_CHEV_SVG}
+          </button>
+          <button type="button" class="chat-pv-pill tone-slate" data-pv-action="toggle-date" title="Tap untuk ubah Hari ini / Kemarin">
+            ${CHAT_CAL_SVG}<span>${esc(formatChatDateLabel(effDate))}</span>${CHAT_CHEV_SVG}
+          </button>
         </div>
       `;
       return;
     }
-    const effType = chatDraftOverrides.type || first.type;
+
     let effCatId = first.categoryId;
     if (chatDraftOverrides.categoryId !== undefined) {
       effCatId = chatDraftOverrides.categoryId;
     } else if (effType !== first.type) {
       effCatId = matchUserCategoryForChat(first.description + ' ' + trimmed, effType);
     }
-    const effDate = chatDraftOverrides.date || first.date;
 
     const cat = getCategoryById(effCatId, effType);
     const catList = getCategoryListForType(effType);
@@ -6163,7 +6232,7 @@ function jsonOut(obj) {
       ? `<span class="chat-pv-pill tone-slate" style="cursor:default;">+${parsed.items.length - 1} item</span>`
       : '';
 
-    const pickerHtml = chatPickerOpen ? `
+    const pickerHtml = chatPickerOpen === 'cat' ? `
       <div class="chat-pv-picker" role="listbox" aria-label="Pilih kategori">
         ${catList.map(c => {
           const ic = (effType === 'expense' || effType === 'savings') ? getCategoryIconDef(c).svg : '';
@@ -6178,7 +6247,7 @@ function jsonOut(obj) {
     box.innerHTML = `
       ${pickerHtml}
       <div class="chat-pv-row">
-        <button type="button" class="chat-pv-pill tabular ${typeTone}" data-pv-action="toggle-type" title="Tap untuk ubah Keluar / Masuk / Tabungan">
+        <button type="button" class="chat-pv-pill tabular ${typeTone}" data-pv-action="toggle-type" title="Tap untuk ubah Keluar / Masuk / Tabungan / Transfer">
           <span>${esc(amtText)}</span>${CHAT_CHEV_SVG}
         </button>
         <button type="button" class="chat-pv-pill ${catTone}" data-pv-action="toggle-cat" title="Tap untuk ganti kategori / pos tabungan">
@@ -6224,6 +6293,18 @@ function jsonOut(obj) {
       return;
     }
 
+    const pickWalletBtn = e.target.closest('[data-pv-pick-wallet]');
+    if (pickWalletBtn) {
+      const role = pickWalletBtn.dataset.pvWalletRole;
+      const wid = pickWalletBtn.dataset.pvPickWallet || null;
+      if (role === 'from') chatDraftOverrides.fromWalletId = wid;
+      else chatDraftOverrides.toWalletId = wid;
+      chatPickerOpen = false;
+      dockChatInputEl?.focus();
+      renderDockChatSuggestions(true);
+      return;
+    }
+
     const pickBtn = e.target.closest('[data-pv-pick-cat]');
     if (pickBtn) {
       chatDraftOverrides.categoryId = pickBtn.dataset.pvPickCat || null;
@@ -6246,7 +6327,11 @@ function jsonOut(obj) {
       chatDraftOverrides.categoryId = undefined;
       chatPickerOpen = false;
     } else if (action === 'toggle-cat') {
-      chatPickerOpen = !chatPickerOpen;
+      chatPickerOpen = chatPickerOpen === 'cat' ? false : 'cat';
+    } else if (action === 'pick-from-wallet') {
+      chatPickerOpen = chatPickerOpen === 'from-wallet' ? false : 'from-wallet';
+    } else if (action === 'pick-to-wallet') {
+      chatPickerOpen = chatPickerOpen === 'to-wallet' ? false : 'to-wallet';
     } else if (action === 'toggle-date') {
       const today = todayISO();
       const yesterday = addDays(today, -1);
@@ -6263,7 +6348,7 @@ function jsonOut(obj) {
     const inp = document.getElementById('dock-chat-input');
     const text = (inp?.value || '').trim();
     if (!text) return;
-    const overrides = (chatDraftOverrides.type || chatDraftOverrides.categoryId !== undefined || chatDraftOverrides.date)
+    const overrides = (chatDraftOverrides.type || chatDraftOverrides.categoryId !== undefined || chatDraftOverrides.date || chatDraftOverrides.fromWalletId || chatDraftOverrides.toWalletId)
       ? { ...chatDraftOverrides }
       : null;
     inp.value = '';
