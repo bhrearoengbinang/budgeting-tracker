@@ -1032,13 +1032,35 @@ function jsonOut(obj) {
       return 'Top Up Flazz BCA';
     }
 
-    // 1. Strip BCA transaction type labels (leading or trailing)
+    // m-BCA BI-FAST transfer & admin fee (handles glued OCR like "KE147DARYANTI—-M- BCA BI-FASTDB", "PELITAM-BCA")
+    const stripMBCATail = (t) => t
+      .replace(/[—\-–\s]*M\s*[—\-–]?\s*BCA\b/gi, ' ')
+      .replace(/\bBI-?FAST\s*(?:DB|CR)?\b/gi, ' ')
+      .replace(/\b(?:DB|CR)\b/gi, ' ')
+      .replace(/[—\-–]+$/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    const biayaM = s.match(/^(?:\d{2}\/\d{2}\/\d{4}\s+)?BIAYA\s+TXN\s+KE\s*\d{2,4}\s*(.+)$/i);
+    if (biayaM) {
+      const target = stripMBCATail(biayaM[1]);
+      if (target) return `Biaya Admin Transfer (${target})`;
+    }
+    const tfM = s.match(/^(?:\d{2}\/\d{2}\/\d{4}\s+)?TRANSFER\s+KE\s*\d{2,4}\s*(.+)$/i);
+    if (tfM) {
+      const target = stripMBCATail(tfM[1]);
+      if (target) return `Transfer ke ${target}`;
+    }
+
+    // 1. Strip BCA transaction type labels (leading or trailing, including OCR typos like TRANSAKS! DEBIT)
     let cleaned = s
-      .replace(/\b(TRSF E-BANKING (?:DB|CR)|BI-FAST (?:DB|CR)|SWITCHING (?:DB|CR)|TRANSAKSI (?:DEBIT|KREDIT)|KARTU DEBIT|DB OTOMATIS|KR OTOMATIS|TRANSFER (?:DEBIT|KREDIT))\b/gi, ' ')
-      // 2. Strip myBCA QRIS headers: "TGL: 1221 QR 914 00000.00", "TGL: QR 008 00000.00", or bare "QR 008 00000.00"
-      .replace(/\b(?:TANGGAL|TGL)\s*[:.]?\s*(?:\d{2,4}\s*)?(?:QR|QRIS)\s*\d*\s*\d{2,}[.,]\d{2}\s*/gi, ' ')
-      .replace(/\b(?:QR|QRIS)\s+\d{2,4}\s+\d{2,}[.,]\d{2}\s*/gi, ' ')
-      .replace(/\b(?:TANGGAL|TGL)\s*[:.]?\s*\d{2}\/\d{2}\b/gi, ' ')
+      .replace(/\b(TRSF E-BANKING (?:DB|CR)|BI-?FAST\s*(?:DB|CR)?|SWITCHING (?:DB|CR)|TRANSAKS[I!1]?\s*(?:DEBIT|KREDIT)|KARTU DEBIT|DB OTOMATIS|KR OTOMATIS|TRANSFER (?:DEBIT|KREDIT)|M\s*[—\-–]?\s*BCA)\b/gi, ' ')
+      .replace(/\b(?:DEBIT|KREDIT)\b/gi, ' ')
+      // 2. Strip myBCA & m-BCA QRIS headers (including OCR typos like TeL1223 aR O14, TGL:1224 = QR 915, (00000.00CHIKEN)
+      .replace(/\b(?:TANGGAL|TGL|TEL)\s*[:;.]?\s*(?:\d{2,4}[\s=;:]*)?(?:QR|AR|QRIS)\s*[0-9O]*\s*(?:\(?\s*0{3,5}[.,]\d{2,3})?\s*/gi, ' ')
+      .replace(/\b(?:QR|QRIS)\s+[0-9O]{2,4}\s*(?:\(?\s*0{3,5}[.,]\d{2,3})?\s*/gi, ' ')
+      .replace(/\(?\b0{4,5}[.,]0{2,3}(?=\s+[A-Za-z]|[A-Za-z])/g, ' ')
+      .replace(/\b(?:TANGGAL|TGL|TEL)\s*[:;.]?\s*\d{2}\/\d{2}\b/gi, ' ')
       // 3. Strip myBCA FTFVA / FTSCY / VA prefixes: "2112/FTFVA/WS95271 20500/", "2012/FTFVA/WS9527180777/"
       .replace(/\b\d{4}\/[A-Z0-9]+\/[A-Z0-9]+(?:\s+\d+)?\//gi, ' ')
       .replace(/\b\d{4}\/[A-Z0-9]+\/[A-Z0-9]+\b/gi, ' ')
@@ -1046,9 +1068,9 @@ function jsonOut(obj) {
       .replace(/\bTOPUPO?\d+\b/gi, 'Top Up')
       .replace(/(?:\s*-\s*)+\d{5,}\b/g, ' ')
       .replace(/\b\d{6,}\b/g, ' ')
-      .replace(/\b\d{2}\/\d{2}\b/g, ' ')
+      .replace(/\b\d{2}\/\d{2}(?:\/\d{4})?\b/g, ' ')
       .replace(/\b\d{1,3}(?:,\d{3})+\.\d{2}\b/g, ' ')
-      .replace(/^[\s\-/:.,]+|[\s\-/:]+$/g, '')
+      .replace(/^[\s\-/:.,(]+|[\s\-/:]+$/g, '')
       .replace(/\s+/g, ' ')
       .trim();
 
@@ -1111,7 +1133,7 @@ function jsonOut(obj) {
   function cleanupImportedMyBCADescriptions() {
     if (!state || !Array.isArray(state.transactions)) return false;
     let changed = false;
-    const rawMessRegex = /(TOPUPO?\d+|FTFVA|FTSCY|TGL\s*:|QR\s+\d+\s+0+\.00|\b\d{8,}\b)/i;
+    const rawMessRegex = /(TOPUPO?\d+|FTFVA|FTSCY|TGL\s*:|TEL\s*\d+|QR\s+\d+|0{4,5}\.00|BIAYA\s+TXN\s+KE|TRANSFER\s+KE\s*\d+|TRANSAKS[I!1]?\s+(?:DEBIT|KREDIT)|BI-?FAST|\b\d{8,}\b)/i;
     for (const t of state.transactions) {
       let next = t.description || '';
       if (t.source === 'myBCA' && rawMessRegex.test(next)) {
@@ -1692,6 +1714,90 @@ function jsonOut(obj) {
     return tmp;
   }
 
+  function parseMBCAScreenshotOCR(fullLines, fullWords, canvasW, defaultYear, colorSampler = null) {
+    const lines = (fullLines || [])
+      .map(l => ({ text: String(l.text || '').replace(/\s+/g, ' ').trim(), bbox: l.bbox || { x0: 0, y0: 0, x1: 0, y1: 0 } }))
+      .filter(l => l.text.length > 0);
+    if (!lines.length) return [];
+
+    // Locate m-BCA row headers: "dd/mm/yyyy ... Rp. 25,000.00" or "Rp. 25,000.00"
+    const amtRe = /Rp\.?\s*(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{2})?)/i;
+    const dateRe = /(\d{2}\/\d{2}\/\d{4})/;
+    const anchors = [];
+    for (const l of lines) {
+      const am = l.text.match(amtRe);
+      if (!am) continue;
+      // Ignore header summary lines ("Tanggal Inquiry", "Periode", "Hemat")
+      if (/(?:periode|inquiry|rekening|jenis transaksi)/i.test(l.text)) continue;
+      const val = parseBCAAmount(am[1]);
+      if (isNaN(val) || val <= 0) continue;
+      const dm = l.text.match(dateRe);
+      anchors.push({
+        y0: l.bbox.y0,
+        y1: l.bbox.y1,
+        bbox: l.bbox,
+        amount: val,
+        date: dm ? parseBCADate(dm[1], defaultYear) : null
+      });
+    }
+    if (!anchors.length) return [];
+
+    const words = (fullWords || [])
+      .map(w => ({ text: String(w.text || '').trim(), bbox: w.bbox || { x0: 0, y0: 0, x1: 0, y1: 0 } }))
+      .filter(w => w.text.length > 0);
+    const splitX = canvasW * 0.68; // Left 0..68% = date + description; Right 68..100% = Rp. + DB/CR
+
+    const results = [];
+    let lastDate = null;
+
+    for (let i = 0; i < anchors.length; i++) {
+      const anc = anchors[i];
+      const lineH = Math.max(18, (anc.y1 - anc.y0) || 28);
+      const bandTop = anc.y0 + lineH * 0.35;
+      const bandBottom = (i + 1 < anchors.length) ? (anchors[i + 1].y0 - lineH * 0.25) : (anc.y1 + lineH * 8.5);
+
+      const leftWords = words.filter(w => w.bbox.y0 >= bandTop && w.bbox.y0 <= bandBottom && w.bbox.x0 < splitX);
+      const rightWords = words.filter(w => w.bbox.y0 >= anc.y0 - 6 && w.bbox.y0 <= bandBottom && w.bbox.x0 >= splitX);
+
+      // Reconstruct clean description from left-side words only (excludes DB/CR/pe/te/pai noise on the right)
+      const descTokens = [];
+      for (const w of leftWords) {
+        if (/^(?:share|cari|mutasi|home|feed|plus|transaksi|akun)$/i.test(w.text)) continue;
+        if (dateRe.test(w.text)) continue;
+        descTokens.push(w.text);
+      }
+      const rawDesc = descTokens.join(' ').replace(/\s+/g, ' ').trim();
+      if (!rawDesc) continue;
+
+      let date = anc.date;
+      if (!date) {
+        // Check left words near anchor y0 in case date was on a slightly offset line
+        const nearDateW = words.find(w => Math.abs(w.bbox.y0 - anc.y0) <= lineH * 0.9 && w.bbox.x0 < splitX && dateRe.test(w.text));
+        if (nearDateW) date = parseBCADate(nearDateW.text.match(dateRe)[1], defaultYear);
+      }
+      if (!date) date = lastDate || todayISO();
+      lastDate = date;
+
+      // Determine DB (expense) vs CR (income): prefer RGB color on Rp. amount, fallback to CR/DB text
+      let type = null;
+      if (colorSampler) {
+        type = colorSampler({
+          x0: Math.max(anc.bbox.x0, splitX),
+          y0: anc.bbox.y0,
+          x1: anc.bbox.x1,
+          y1: anc.bbox.y1
+        });
+      }
+      if (!type) {
+        const rightText = rightWords.map(w => w.text).join(' ');
+        type = /\bCR\b/i.test(rightText) && !/\bDB\b/i.test(rightText) ? 'income' : 'expense';
+      }
+
+      results.push({ date, type, amount: anc.amount, rawDesc });
+    }
+    return results;
+  }
+
   async function scanMyBCAScreenshots(files, defaultYear, onProgress) {
     const fileList = Array.from(files || []).filter(f => /^image\//i.test(f.type) || /\.(jpe?g|png|webp)$/i.test(f.name));
     if (!fileList.length) throw new Error('Pilih minimal 1 file gambar screenshot (.JPG / .PNG).');
@@ -1730,7 +1836,7 @@ function jsonOut(obj) {
         }
         const isDarkScreenshot = lumCnt > 0 && (lumSum / lumCnt) < 120;
 
-        // Detect white (or dark) transaction body vertically, skipping myBCA dark-blue header & Android nav bar
+        // Detect white (or dark) transaction body vertically, skipping myBCA/m-BCA dark-blue header & nav bar
         const fullData = origCtx.getImageData(0, 0, w, h).data;
         const isBgPixel = (r, g, b) => isDarkScreenshot
           ? (r < 42 && g < 48 && b < 58)
@@ -1762,7 +1868,7 @@ function jsonOut(obj) {
         const bodyH = yEnd - yStart;
         const scale = w < 900 ? 2 : 1.5;
 
-        // Pass 1: Right column (22%..99% width) with min-RGB darkening
+        // Pass 1: Right column (22%..99% width) with min-RGB darkening (myBCA Account Transactions)
         const rCropX = Math.floor(w * 0.22);
         const rCropW = Math.floor(w * 0.77);
         const rightCanvas = buildPreprocessedCanvas(origCanvas, rCropX, yStart, rCropW, bodyH, scale, 'right', isDarkScreenshot);
@@ -1790,11 +1896,22 @@ function jsonOut(obj) {
         if (parsedRows.length > 0) {
           allRawResults.push(...parsedRows);
         } else {
-          // Fallback: full-width single-pass OCR for cropped or non-standard screenshots
+          // Full-width OCR for m-BCA (m-Info) or cropped screenshots
           const fullCanvas = buildPreprocessedCanvas(origCanvas, 0, yStart, w, bodyH, scale, 'right', isDarkScreenshot);
           await worker.setParameters({ tessedit_pageseg_mode: '6' });
           const fullRes = await worker.recognize(fullCanvas);
-          if (fullRes?.data?.text) fallbackTexts.push(fullRes.data.text);
+          const mbcaRows = parseMBCAScreenshotOCR(
+            fullRes?.data?.lines || [],
+            fullRes?.data?.words || [],
+            fullCanvas.width,
+            defaultYear,
+            (bbox) => sampleAmountColorType(origCtx, w, h, bbox, 0, yStart, scale)
+          );
+          if (mbcaRows.length > 0) {
+            allRawResults.push(...mbcaRows);
+          } else if (fullRes?.data?.text) {
+            fallbackTexts.push(fullRes.data.text);
+          }
         }
       }
     } finally {
