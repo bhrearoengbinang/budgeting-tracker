@@ -1876,27 +1876,33 @@ function jsonOut(obj) {
         onProgress(`Gambar ${fIdx + 1}/${fileList.length}: membaca nominal & keterangan...`, basePct + Math.round(25 / fileList.length));
         await worker.setParameters({ tessedit_pageseg_mode: '6' });
         const rightRes = await worker.recognize(rightCanvas);
+        const rightText = rightRes?.data?.text || '';
+        const looksLikeMBCA = !/\bIDR\b/i.test(rightText) && /\bRp\.?\s*\d/i.test(rightText);
 
-        // Pass 2: Left column (2%..23% width) for stacked dates ("20 / Dec / 2026") & "PEND"
-        const lCropX = Math.floor(w * 0.02);
-        const lCropW = Math.floor(w * 0.21);
-        const leftCanvas = buildPreprocessedCanvas(origCanvas, lCropX, yStart, lCropW, bodyH, scale, 'left', isDarkScreenshot);
+        let parsedRows = [];
+        if (!looksLikeMBCA) {
+          // Pass 2: Left column (2%..23% width) for stacked dates ("20 / Dec / 2026") & "PEND"
+          const lCropX = Math.floor(w * 0.02);
+          const lCropW = Math.floor(w * 0.21);
+          const leftCanvas = buildPreprocessedCanvas(origCanvas, lCropX, yStart, lCropW, bodyH, scale, 'left', isDarkScreenshot);
 
-        onProgress(`Gambar ${fIdx + 1}/${fileList.length}: membaca tanggal & warna mutasi...`, basePct + Math.round(50 / fileList.length));
-        await worker.setParameters({ tessedit_pageseg_mode: '11' });
-        const leftRes = await worker.recognize(leftCanvas);
+          onProgress(`Gambar ${fIdx + 1}/${fileList.length}: membaca tanggal & warna mutasi...`, basePct + Math.round(50 / fileList.length));
+          await worker.setParameters({ tessedit_pageseg_mode: '11' });
+          const leftRes = await worker.recognize(leftCanvas);
 
-        const parsedRows = parseMyBCATwoColumnOCR(
-          rightRes?.data?.lines || [],
-          leftRes?.data?.words || [],
-          defaultYear,
-          (bbox) => sampleAmountColorType(origCtx, w, h, bbox, rCropX, yStart, scale)
-        );
+          parsedRows = parseMyBCATwoColumnOCR(
+            rightRes?.data?.lines || [],
+            leftRes?.data?.words || [],
+            defaultYear,
+            (bbox) => sampleAmountColorType(origCtx, w, h, bbox, rCropX, yStart, scale)
+          );
+        }
 
         if (parsedRows.length > 0) {
           allRawResults.push(...parsedRows);
         } else {
           // Full-width OCR for m-BCA (m-Info) or cropped screenshots
+          onProgress(`Gambar ${fIdx + 1}/${fileList.length}: membaca format m-BCA...`, basePct + Math.round(50 / fileList.length));
           const fullCanvas = buildPreprocessedCanvas(origCanvas, 0, yStart, w, bodyH, scale, 'right', isDarkScreenshot);
           await worker.setParameters({ tessedit_pageseg_mode: '6' });
           const fullRes = await worker.recognize(fullCanvas);
