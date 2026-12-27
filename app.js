@@ -3074,33 +3074,35 @@ function jsonOut(obj) {
 
   function renderSavingsBar(pct, opts = {}) {
     const large = !!opts.large;
+    const anim = !!opts.animate;
     const fillPct = Math.min(100, Math.max(0, Number(pct) || 0));
-    const pctLabel = `${Math.round(Number(pct) || 0)}%`;
+    const pctNum = Math.round(Number(pct) || 0);
     return `
       <div class="pace-bar-row">
         <div class="pace-track ${large ? 'pace-track-lg' : ''}" role="progressbar" aria-valuenow="${Math.round(fillPct)}" aria-valuemin="0" aria-valuemax="100">
           <div class="pace-track-inner">
-            <div class="savings-fill" style="width:${fillPct.toFixed(1)}%;"></div>
+            <div class="savings-fill" ${anim ? `data-anim-bar="${fillPct.toFixed(1)}" style="width:0%;"` : `style="width:${fillPct.toFixed(1)}%;"`}></div>
           </div>
         </div>
-        <span class="pace-pct tabular text-savings">${pctLabel}</span>
+        <span class="pace-pct tabular text-savings" ${anim ? `data-anim-pct="${pctNum}"` : ''}>${anim ? '0' : pctNum}%</span>
       </div>
     `;
   }
 
   function renderPaceBar(pctSpent, pacePct, opts = {}) {
     const large = !!opts.large;
+    const anim = !!opts.animate;
     const isOver = opts.isOver !== undefined ? !!opts.isOver : pctSpent > 100;
     const fillPct = Math.min(100, Math.max(0, Number(pctSpent) || 0));
-    const pctLabel = `${Math.round(Number(pctSpent) || 0)}%`;
+    const pctNum = Math.round(Number(pctSpent) || 0);
     return `
       <div class="pace-bar-row">
         <div class="pace-track ${large ? 'pace-track-lg' : ''}" role="progressbar" aria-valuenow="${Math.round(fillPct)}" aria-valuemin="0" aria-valuemax="100">
           <div class="pace-track-inner">
-            <div class="pace-fill ${isOver ? 'pace-fill-over' : ''}" style="width:${fillPct.toFixed(1)}%;"></div>
+            <div class="pace-fill ${isOver ? 'pace-fill-over' : ''}" ${anim ? `data-anim-bar="${fillPct.toFixed(1)}" style="width:0%;"` : `style="width:${fillPct.toFixed(1)}%;"`}></div>
           </div>
         </div>
-        <span class="pace-pct tabular ${isOver ? 'text-error' : ''}">${pctLabel}</span>
+        <span class="pace-pct tabular ${isOver ? 'text-error' : ''}" ${anim ? `data-anim-pct="${pctNum}"` : ''}>${anim ? '0' : pctNum}%</span>
       </div>
     `;
   }
@@ -3632,6 +3634,19 @@ function jsonOut(obj) {
       </div>
     ` : '';
 
+    const animateIntro = !introAnimDone;
+    const animRpHtml = (val, opts = {}) => {
+      const n = Math.round(Number(val) || 0);
+      if (!animateIntro) {
+        if (opts.hero) return `<span class="rp-prefix">Rp</span>${Math.abs(n).toLocaleString('id-ID')}`;
+        return formatRp(n, !!opts.withSign);
+      }
+      const signAttr = opts.withSign ? (n > 0 ? '+' : (n < 0 ? '-' : '')) : (n < 0 ? '-' : '');
+      const absTarget = opts.hero ? Math.abs(n) : Math.abs(n);
+      const rpPrefix = opts.hero ? '<span class="rp-prefix">Rp</span>' : 'Rp ';
+      return `${signAttr}${rpPrefix}<span class="anim-rp" data-target="${absTarget}">0</span>`;
+    };
+
     const savingsAchievementCardHtml = `
       <div class="savings-card">
         <div class="savings-card-head">
@@ -3654,15 +3669,15 @@ function jsonOut(obj) {
         <div class="savings-values">
           <div style="min-width:0;">
             <div class="kpi-label">Realisasi Nabung</div>
-            <div class="savings-hero-val tabular text-savings">${formatRp(s.totalSavings)}</div>
+            <div class="savings-hero-val tabular text-savings">${animRpHtml(s.totalSavings)}</div>
           </div>
           <div class="savings-val-col-right" style="min-width:0;">
             <div class="kpi-label">Target Nabung</div>
-            <div class="savings-hero-val tabular">${formatRp(s.savingsTarget)}</div>
+            <div class="savings-hero-val tabular">${animRpHtml(s.savingsTarget)}</div>
           </div>
         </div>
 
-        ${(s.savingsTarget > 0 || s.totalSavings > 0) ? renderSavingsBar(s.savingsPct, { large: true }) : ''}
+        ${(s.savingsTarget > 0 || s.totalSavings > 0) ? renderSavingsBar(s.savingsPct, { large: true, animate: animateIntro }) : ''}
 
         <div class="row-between text-xs muted tabular" style="gap:8px; flex-wrap:wrap;">
           <span>
@@ -3673,7 +3688,7 @@ function jsonOut(obj) {
               : 'Atur target tabungan siklus ini agar progres achievement terlihat.'}
           </span>
           <span>
-            ${s.totalSavingsAllTime > 0 ? `Total terkumpul: <strong class="text-savings">${formatRp(s.totalSavingsAllTime)}</strong>` : ''}
+            ${s.totalSavingsAllTime > 0 ? `Total terkumpul: <strong class="text-savings">${animRpHtml(s.totalSavingsAllTime)}</strong>` : ''}
           </span>
         </div>
 
@@ -3683,7 +3698,6 @@ function jsonOut(obj) {
 
     const heroOver = s.remainingBudget < 0;
     const heroPct = s.totalBudget > 0 ? s.budgetUsedPct : (s.totalExpense > 0 ? 100 : 0);
-    const fmtHeroVal = (val) => `<span class="rp-prefix">Rp</span>${Math.round(Math.abs(val || 0)).toLocaleString('id-ID')}`;
 
     return `
       <div class="stack">
@@ -3695,15 +3709,15 @@ function jsonOut(obj) {
           <div class="budget-hero-split">
             <div style="min-width:0;">
               <div class="kpi-label">${heroOver ? 'Budget Terlewat' : 'Sisa Budget'}</div>
-              <div class="budget-hero-val tabular ${heroOver ? 'text-error' : 'text-success'}">${fmtHeroVal(s.remainingBudget)}</div>
+              <div class="budget-hero-val tabular ${heroOver ? 'text-error' : 'text-success'}">${animRpHtml(s.remainingBudget, { hero: true })}</div>
             </div>
             <div class="budget-hero-col-right" style="min-width:0;">
               <div class="kpi-label">Total Budget</div>
-              <div class="budget-hero-val tabular">${fmtHeroVal(s.totalBudget)}</div>
+              <div class="budget-hero-val tabular">${animRpHtml(s.totalBudget, { hero: true })}</div>
             </div>
           </div>
 
-          ${renderPaceBar(heroPct, s.pacePct, { large: true, isOver: heroOver })}
+          ${renderPaceBar(heroPct, s.pacePct, { large: true, isOver: heroOver, animate: animateIntro })}
 
           <div class="row-between text-xs muted" style="gap:8px;">
             <span class="tabular">
@@ -3726,13 +3740,13 @@ function jsonOut(obj) {
         <div class="two-col">
           <div class="card card-pad">
             <div class="kpi-label">Realisasi Pengeluaran</div>
-            <div class="kpi-value tabular">${formatRp(s.totalExpense)}</div>
+            <div class="kpi-value tabular">${animRpHtml(s.totalExpense)}</div>
             <div class="kpi-sub tabular">Target Gaji/Masuk: ${formatRp(s.budgetObj.incomeTarget || 0)}</div>
           </div>
           <div class="card card-pad">
             <div class="kpi-label">Pemasukan Tercatat</div>
-            <div class="kpi-value tabular text-success">${formatRp(s.totalIncome)}</div>
-            <div class="kpi-sub tabular">Sisa bersih setelah nabung: <strong style="color:var(--text);">${formatRp(s.freeCashAfterSavings, true)}</strong></div>
+            <div class="kpi-value tabular text-success">${animRpHtml(s.totalIncome)}</div>
+            <div class="kpi-sub tabular">Sisa bersih setelah nabung: <strong style="color:var(--text);">${animRpHtml(s.freeCashAfterSavings, { withSign: true })}</strong></div>
           </div>
         </div>
 
@@ -3744,7 +3758,7 @@ function jsonOut(obj) {
                 <div>
                   <div class="row-wrap" style="gap:8px;">
                     <h2 class="h2">Dompet &amp; Rekening</h2>
-                    <span class="badge badge-neutral tabular">Total: ${formatRp(wb.totalBalance)}</span>
+                    <span class="badge badge-neutral tabular">Total: ${animRpHtml(wb.totalBalance)}</span>
                   </div>
                   <div class="text-xs muted">Gaji masuk ke rekening utama, lalu bisa dipindah ke dompet lain.</div>
                 </div>
@@ -3760,7 +3774,7 @@ function jsonOut(obj) {
                       <span class="font-bold text-sm truncate">${esc(w.name)}</span>
                       ${w.id === MAIN_WALLET_ID || w.isPrimary ? `<span class="badge badge-primary" style="font-size:10px; padding:1px 6px;">Utama</span>` : `<span class="text-xs muted">${esc(WALLET_TYPE_LABELS[w.type] || 'Dompet')}</span>`}
                     </div>
-                    <div class="kpi-value tabular ${w.balance < 0 ? 'text-error' : ''}" style="font-size:18px; margin-top:6px;">${formatRp(w.balance)}</div>
+                    <div class="kpi-value tabular ${w.balance < 0 ? 'text-error' : ''}" style="font-size:18px; margin-top:6px;">${animRpHtml(w.balance)}</div>
                   </button>
                 `).join('')}
               </div>
@@ -6204,12 +6218,49 @@ function jsonOut(obj) {
     wireChatCards(el, () => renderAll());
   }
 
+  let introAnimDone = false;
+
+  function runOverviewIntroAnimation(durationMs = 950) {
+    const main = document.getElementById('tab-content');
+    if (!main) return;
+    const numEls = Array.from(main.querySelectorAll('.anim-rp'));
+    const barEls = Array.from(main.querySelectorAll('[data-anim-bar]'));
+    const pctEls = Array.from(main.querySelectorAll('[data-anim-pct]'));
+    if (!numEls.length && !barEls.length) return;
+
+    const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) {
+      numEls.forEach(el => { el.textContent = Number(el.dataset.target || 0).toLocaleString('id-ID'); });
+      barEls.forEach(el => { el.style.width = `${el.dataset.animBar}%`; });
+      pctEls.forEach(el => { el.textContent = `${el.dataset.animPct}%`; });
+      return;
+    }
+
+    const start = performance.now();
+    function tick(now) {
+      const raw = Math.min(1, (now - start) / durationMs);
+      const eased = 1 - Math.pow(1 - raw, 4); // easeOutQuart
+      numEls.forEach(el => {
+        el.textContent = Math.round(Number(el.dataset.target || 0) * eased).toLocaleString('id-ID');
+      });
+      barEls.forEach(el => {
+        el.style.width = `${(Number(el.dataset.animBar || 0) * eased).toFixed(2)}%`;
+      });
+      pctEls.forEach(el => {
+        el.textContent = `${Math.round(Number(el.dataset.animPct || 0) * eased)}%`;
+      });
+      if (raw < 1) requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+  }
+
   function renderAll() {
     const cycle = getCycleInfo(selectedCycle.year, selectedCycle.month);
     const summary = computeCycleSummary(cycle);
     renderChrome();
 
     const main = document.getElementById('tab-content');
+    const shouldAnimateIntro = !introAnimDone && currentTab === 'overview';
     if (currentTab === 'overview') main.innerHTML = renderOverviewTab(cycle, summary);
     else if (currentTab === 'budget') main.innerHTML = renderBudgetTab(cycle, summary);
     else if (currentTab === 'savings') main.innerHTML = renderSavingsTab(cycle, summary);
@@ -6219,6 +6270,10 @@ function jsonOut(obj) {
 
     bindTabEvents(cycle);
     renderDockChatReply();
+    if (shouldAnimateIntro) {
+      introAnimDone = true;
+      runOverviewIntroAnimation(950);
+    }
   }
 
   document.querySelectorAll('.tab-btn, .mobile-nav-btn').forEach(btn => {
