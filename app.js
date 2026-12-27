@@ -2339,7 +2339,7 @@ function jsonOut(obj) {
   }
 
   // =========================================================================
-  // 6B. OFFLINE INDONESIAN CHATBOT PARSER ("gajian 9,6juta", "beli kopi 50rb")
+  // 6B. OFFLINE INDONESIAN CHATBOT PARSER ("gajian 10juta", "beli kopi 50rb")
   // =========================================================================
   let chatHistory = []; // { role: 'user'|'bot', text: string, txIds?: string[], summaryHtml?: string }
   let lastQuickChatReply = null; // shown inline below home Quick Chat bar
@@ -2437,7 +2437,7 @@ function jsonOut(obj) {
   }
 
   function parseIndonesianAmountFromSegment(text) {
-    // Match patterns like: +9,6juta, 9.6 jt, 50rb, 50 ribu, 50k, Rp 250.000, 250000, 1,25jt
+    // Match patterns like: +10juta, 10jt, 50rb, 50 ribu, 50k, Rp 250.000, 250000, 1,25jt
     const re = /([+-])?\s*(?:rp\.?\s*|idr\s*)?(\d+(?:[.,]\d+)*)\s*(juta|jt|ribu|rb|k)\b|([+-])?\s*(?:rp\.?\s*|idr\s*)(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?|\d+)|([+-])?\b(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d{4,})\b/gi;
     let best = null;
     let m;
@@ -2447,7 +2447,7 @@ function jsonOut(obj) {
         sign = m[1] || '';
         const unit = m[3].toLowerCase();
         const rawNum = m[2].replace(',', '.');
-        // Handle e.g. 1.500rb vs 9.6jt
+        // Handle e.g. 1.500rb vs 10jt
         const parts = m[2].split(/[.,]/);
         let base;
         if (parts.length === 2 && parts[1].length <= 2) {
@@ -2491,7 +2491,7 @@ function jsonOut(obj) {
       return { kind: 'help', items: [] };
     }
 
-    // Split multi-item input cleanly (without splitting decimal commas like "9,6juta")
+    // Split multi-item input cleanly (without splitting decimal commas like "10juta")
     // Soft conjunctions ("dan", "sama", "plus", "&", "terus") only split if every sub-part has its own amount
     const hardSegments = trimmed
       .split(/\n+|;|,\s+(?![0-9])/i)
@@ -2702,7 +2702,7 @@ function jsonOut(obj) {
         text: 'Ketik transaksi seperti chat biasa, langsung otomatis tercatat:',
         summaryHtml: `
           <div class="chat-tx-card text-xs muted stack-xs">
-            <div>• <strong>gajian 9,6juta</strong> → Pemasukan Rp 9.600.000</div>
+            <div>• <strong>gajian 10juta</strong> → Pemasukan Rp 10.000.000</div>
             <div>• <strong>beli kopi 50rb</strong> → Pengeluaran Rp 50.000</div>
             <div>• <strong>nabung 500rb</strong> → Tabungan (Achievement, bukan pengeluaran)</div>
             <div>• <strong>kemarin makanan kucing 125k</strong> → Tanggal kemarin, cocok kategori otomatis</div>
@@ -2789,7 +2789,7 @@ function jsonOut(obj) {
     } else {
       botMsg = {
         role: 'bot',
-        text: 'Nominalnya belum terbaca. Coba sertakan angka seperti "beli kopi 50rb", "nabung 500rb", "gajian 9,6juta", atau ketik "sisa budget".'
+        text: 'Nominalnya belum terbaca. Coba sertakan angka seperti "beli kopi 50rb", "nabung 500rb", "gajian 10juta", atau ketik "sisa budget".'
       };
     }
 
@@ -4782,7 +4782,7 @@ function jsonOut(obj) {
           <div class="chat-bubble-row bot">
             <div class="chat-msg-bot">
               <div>Halo! Ketik pemasukan, pengeluaran, atau tabungan seperti chat biasa, lalu tekan <strong>Enter</strong>:</div>
-              <div class="text-xs muted">Contoh: <strong>gajian 9,6juta</strong>, <strong>beli kopi 50rb</strong>, <strong>nabung 500rb</strong>, atau <strong>sisa budget</strong>.</div>
+              <div class="text-xs muted">Contoh: <strong>gajian 10juta</strong>, <strong>beli kopi 50rb</strong>, <strong>nabung 500rb</strong>, atau <strong>sisa budget</strong>.</div>
             </div>
           </div>
         `;
@@ -4796,7 +4796,7 @@ function jsonOut(obj) {
             ${modeSwitcher}
             <div id="modal-chat-thread" class="chat-thread">${historyHtml}</div>
             <div class="chat-chips">
-              <button type="button" class="chat-chip" data-sample="gajian 9,6juta">gajian 9,6juta</button>
+              <button type="button" class="chat-chip" data-sample="gajian 10juta">gajian 10juta</button>
               <button type="button" class="chat-chip" data-sample="beli kopi 50rb">beli kopi 50rb</button>
               <button type="button" class="chat-chip" data-sample="nabung 500rb">nabung 500rb</button>
               <button type="button" class="chat-chip" data-sample="pindah 200rb ke ">transfer dompet</button>
@@ -6633,7 +6633,7 @@ function jsonOut(obj) {
     }
     const phrases = [
       'Tambah transaksi',
-      'gajian 9,6juta',
+      'gajian 10juta',
       'beli kopi 50rb',
       'kemarin bensin 50k',
       'sisa budget'
