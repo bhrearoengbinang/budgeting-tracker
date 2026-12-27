@@ -3469,6 +3469,7 @@ function jsonOut(obj) {
     ` : '';
 
     // Mode 1: Pure-SVG Donut Chart + Ranked Porsi Pengeluaran
+    const animDonut = !introDonutDone && overviewChartMode === 'donut';
     const donutHtml = (spendSlices.length && s.totalExpense > 0) ? (() => {
       const r = 46;
       const circ = 2 * Math.PI * r;
@@ -3477,8 +3478,13 @@ function jsonOut(obj) {
         const frac = sl.actual / s.totalExpense;
         const len = Math.max(0.005, frac) * circ;
         const gap = spendSlices.length > 1 ? Math.min(2.2, len * 0.25) : 0;
-        const dash = `${Math.max(0.5, len - gap).toFixed(2)} ${(circ - Math.max(0.5, len - gap)).toFixed(2)}`;
-        const seg = `<circle cx="60" cy="60" r="${r}" fill="none" stroke="${sl.color}" stroke-width="14" stroke-dasharray="${dash}" stroke-dashoffset="${(-offset).toFixed(2)}" stroke-linecap="butt"><title>${esc(sl.name)}: ${formatRp(sl.actual)} (${Math.round(frac * 100)}%)</title></circle>`;
+        const segLen = Math.max(0.5, len - gap);
+        const dash = animDonut ? `0 ${circ.toFixed(2)}` : `${segLen.toFixed(2)} ${(circ - segLen).toFixed(2)}`;
+        const dashOffset = animDonut ? '0' : (-offset).toFixed(2);
+        const animAttrs = animDonut
+          ? `data-donut-len="${segLen.toFixed(2)}" data-donut-offset="${(-offset).toFixed(2)}" data-donut-circ="${circ.toFixed(2)}"`
+          : '';
+        const seg = `<circle cx="60" cy="60" r="${r}" fill="none" stroke="${sl.color}" stroke-width="14" stroke-dasharray="${dash}" stroke-dashoffset="${dashOffset}" stroke-linecap="butt" ${animAttrs}><title>${esc(sl.name)}: ${formatRp(sl.actual)} (${Math.round(frac * 100)}%)</title></circle>`;
         offset += len;
         return seg;
       }).join('');
@@ -3500,7 +3506,7 @@ function jsonOut(obj) {
                 <div style="min-width:0; flex:1;">
                   <div class="row" style="gap:5px; flex-wrap:wrap;">
                     <span class="font-bold text-xs budget-cat-name">${esc(sl.name)}</span>
-                    <span class="badge badge-neutral" style="font-size:10.5px; padding:1px 6px;">${sharePct}%</span>
+                    <span class="badge badge-neutral" style="font-size:10.5px; padding:1px 6px;" ${animDonut ? `data-anim-pct="${sharePct}"` : ''}>${animDonut ? '0' : sharePct}%</span>
                     ${trendPill}
                   </div>
                 </div>
@@ -3508,7 +3514,7 @@ function jsonOut(obj) {
               <span class="tabular font-bold text-xs" style="white-space:nowrap;">${formatRp(sl.actual)}</span>
             </div>
             <div class="spend-rank-bar">
-              <div class="spend-rank-fill" style="width:${barW.toFixed(1)}%; background:${sl.color};"></div>
+              <div class="spend-rank-fill" ${animDonut ? `data-anim-bar="${barW.toFixed(1)}" style="width:0%; background:${sl.color};"` : `style="width:${barW.toFixed(1)}%; background:${sl.color};"`}></div>
             </div>
           </div>
         `;
@@ -3532,6 +3538,7 @@ function jsonOut(obj) {
     })() : `<div class="text-xs muted" style="text-align:center; padding:22px 0;">Diagram porsi muncul otomatis setelah ada pengeluaran di siklus ini.</div>`;
 
     // Mode 2: Budget vs Realisasi (sorted worst-utilization-first)
+    const animBudgetCmp = !introBudgetCompareDone && overviewChartMode === 'budget';
     const activeCatRows = s.categoryRows
       .filter(r => r.budget > 0 || r.actual > 0)
       .sort((a, b) => b.pct - a.pct);
@@ -3549,17 +3556,18 @@ function jsonOut(obj) {
             const aW = r.actual > 0 ? Math.max(3, (r.actual / maxVal) * 100) : 0;
             const isOver = r.actual > r.budget && r.budget > 0;
             const aFill = isOver ? 'var(--pace-fill-over)' : 'var(--pace-fill-safe)';
+            const pctNum = Math.round(r.pct);
             return `
               <div class="stack-xs" style="gap:5px;">
                 <div class="row-between text-xs">
                   <span class="font-bold budget-cat-name" style="flex:1; min-width:0;">${esc(r.name)}</span>
-                  <span class="tabular font-bold ${isOver ? 'text-error' : 'muted'}" style="flex-shrink:0;">${Math.round(r.pct)}%</span>
+                  <span class="tabular font-bold ${isOver ? 'text-error' : 'muted'}" style="flex-shrink:0;" ${animBudgetCmp ? `data-anim-pct="${pctNum}"` : ''}>${animBudgetCmp ? '0' : pctNum}%</span>
                 </div>
                 <div class="progress-track progress-track-sm" style="background:var(--chart-track); height:7px;">
-                  <div class="progress-fill" style="width:${bW.toFixed(1)}%; background:var(--chart-budget-bar);"></div>
+                  <div class="progress-fill" ${animBudgetCmp ? `data-anim-bar="${bW.toFixed(1)}" style="width:0%; background:var(--chart-budget-bar);"` : `style="width:${bW.toFixed(1)}%; background:var(--chart-budget-bar);"`}></div>
                 </div>
                 <div class="progress-track progress-track-sm" style="background:var(--chart-track); height:7px;">
-                  <div class="progress-fill" style="width:${aW.toFixed(1)}%; background:${aFill};"></div>
+                  <div class="progress-fill" ${animBudgetCmp ? `data-anim-bar="${aW.toFixed(1)}" style="width:0%; background:${aFill};"` : `style="width:${aW.toFixed(1)}%; background:${aFill};"`}></div>
                 </div>
               </div>
             `;
@@ -6220,6 +6228,8 @@ function jsonOut(obj) {
 
   let introOverviewDone = false;
   let introBudgetBarsDone = false;
+  let introDonutDone = false;
+  let introBudgetCompareDone = false;
 
   function runIntroAnimation(durationMs = 950) {
     const main = document.getElementById('tab-content');
@@ -6227,13 +6237,20 @@ function jsonOut(obj) {
     const numEls = Array.from(main.querySelectorAll('.anim-rp'));
     const barEls = Array.from(main.querySelectorAll('[data-anim-bar]'));
     const pctEls = Array.from(main.querySelectorAll('[data-anim-pct]'));
-    if (!numEls.length && !barEls.length) return;
+    const donutEls = Array.from(main.querySelectorAll('[data-donut-len]'));
+    if (!numEls.length && !barEls.length && !donutEls.length) return;
 
     const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (reduced) {
       numEls.forEach(el => { el.textContent = Number(el.dataset.target || 0).toLocaleString('id-ID'); });
       barEls.forEach(el => { el.style.width = `${el.dataset.animBar}%`; });
       pctEls.forEach(el => { el.textContent = `${el.dataset.animPct}%`; });
+      donutEls.forEach(el => {
+        const len = Number(el.dataset.donutLen || 0);
+        const circ = Number(el.dataset.donutCirc || 289.03);
+        el.setAttribute('stroke-dasharray', `${len.toFixed(2)} ${(circ - len).toFixed(2)}`);
+        el.setAttribute('stroke-dashoffset', String(el.dataset.donutOffset || 0));
+      });
       return;
     }
 
@@ -6256,6 +6273,13 @@ function jsonOut(obj) {
       pctEls.forEach(el => {
         el.textContent = `${Math.round(Number(el.dataset.animPct || 0) * eased)}%`;
       });
+      donutEls.forEach(el => {
+        const len = Number(el.dataset.donutLen || 0) * eased;
+        const off = Number(el.dataset.donutOffset || 0) * eased;
+        const circ = Number(el.dataset.donutCirc || 289.03);
+        el.setAttribute('stroke-dasharray', `${len.toFixed(2)} ${(circ - len).toFixed(2)}`);
+        el.setAttribute('stroke-dashoffset', off.toFixed(2));
+      });
       if (raw < 1) {
         requestAnimationFrame(tick);
       } else {
@@ -6273,6 +6297,8 @@ function jsonOut(obj) {
     const main = document.getElementById('tab-content');
     const animateOverview = !introOverviewDone && currentTab === 'overview';
     const animateBudget = !introBudgetBarsDone && currentTab === 'budget';
+    const animateDonut = !introDonutDone && currentTab === 'overview' && overviewChartMode === 'donut';
+    const animateBudgetCmp = !introBudgetCompareDone && currentTab === 'overview' && overviewChartMode === 'budget';
     if (currentTab === 'overview') main.innerHTML = renderOverviewTab(cycle, summary);
     else if (currentTab === 'budget') main.innerHTML = renderBudgetTab(cycle, summary);
     else if (currentTab === 'savings') main.innerHTML = renderSavingsTab(cycle, summary);
@@ -6282,8 +6308,10 @@ function jsonOut(obj) {
 
     bindTabEvents(cycle);
     renderDockChatReply();
-    if (animateOverview) {
-      introOverviewDone = true;
+    if (animateOverview || animateDonut || animateBudgetCmp) {
+      if (animateOverview) introOverviewDone = true;
+      if (animateDonut) introDonutDone = true;
+      if (animateBudgetCmp) introBudgetCompareDone = true;
       runIntroAnimation(950);
     } else if (animateBudget) {
       introBudgetBarsDone = true;
