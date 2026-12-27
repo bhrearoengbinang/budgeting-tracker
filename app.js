@@ -3356,7 +3356,7 @@ function jsonOut(obj) {
               </div>
               ${statusBadge}
             </div>
-            ${renderPaceBar(r.pct, s.pacePct, { isOver })}
+            ${renderPaceBar(r.pct, s.pacePct, { isOver, animate: !introOverviewDone })}
             <div class="row-between text-xs muted tabular" style="margin-top:8px;">
               <span>Terpakai: <strong style="color:var(--text);">${formatRp(r.actual)}</strong></span>
               <span>Budget: <strong style="color:var(--text);">${formatRp(r.budget)}</strong></span>
@@ -3634,7 +3634,7 @@ function jsonOut(obj) {
       </div>
     ` : '';
 
-    const animateIntro = !introAnimDone;
+    const animateIntro = !introOverviewDone;
     const animRpHtml = (val, opts = {}) => {
       const n = Math.round(Number(val) || 0);
       if (!animateIntro) {
@@ -3861,7 +3861,7 @@ function jsonOut(obj) {
               </button>
             </div>
           </div>
-          ${(cat.budget > 0 || cat.actual > 0) ? renderPaceBar(cat.pct, s.pacePct, { isOver: cat.remaining < 0 }) : ''}
+          ${(cat.budget > 0 || cat.actual > 0) ? renderPaceBar(cat.pct, s.pacePct, { isOver: cat.remaining < 0, animate: !introBudgetBarsDone }) : ''}
           <div class="budget-cat-foot">
             <div class="row-wrap text-xs muted tabular" style="gap:6px;">
               <span>Terpakai: <strong style="color:var(--text);">${formatRp(cat.actual)}</strong></span>
@@ -6218,9 +6218,10 @@ function jsonOut(obj) {
     wireChatCards(el, () => renderAll());
   }
 
-  let introAnimDone = false;
+  let introOverviewDone = false;
+  let introBudgetBarsDone = false;
 
-  function runOverviewIntroAnimation(durationMs = 950) {
+  function runIntroAnimation(durationMs = 950) {
     const main = document.getElementById('tab-content');
     if (!main) return;
     const numEls = Array.from(main.querySelectorAll('.anim-rp'));
@@ -6236,10 +6237,16 @@ function jsonOut(obj) {
       return;
     }
 
+    // Prevent CSS `transition: width 260ms` from fighting frame-by-frame rAF updates
+    barEls.forEach(el => { el.style.transition = 'none'; });
+
     const start = performance.now();
+    function easeInOutCubic(t) {
+      return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    }
     function tick(now) {
       const raw = Math.min(1, (now - start) / durationMs);
-      const eased = 1 - Math.pow(1 - raw, 4); // easeOutQuart
+      const eased = easeInOutCubic(raw);
       numEls.forEach(el => {
         el.textContent = Math.round(Number(el.dataset.target || 0) * eased).toLocaleString('id-ID');
       });
@@ -6249,7 +6256,11 @@ function jsonOut(obj) {
       pctEls.forEach(el => {
         el.textContent = `${Math.round(Number(el.dataset.animPct || 0) * eased)}%`;
       });
-      if (raw < 1) requestAnimationFrame(tick);
+      if (raw < 1) {
+        requestAnimationFrame(tick);
+      } else {
+        barEls.forEach(el => { el.style.transition = ''; });
+      }
     }
     requestAnimationFrame(tick);
   }
@@ -6260,7 +6271,8 @@ function jsonOut(obj) {
     renderChrome();
 
     const main = document.getElementById('tab-content');
-    const shouldAnimateIntro = !introAnimDone && currentTab === 'overview';
+    const animateOverview = !introOverviewDone && currentTab === 'overview';
+    const animateBudget = !introBudgetBarsDone && currentTab === 'budget';
     if (currentTab === 'overview') main.innerHTML = renderOverviewTab(cycle, summary);
     else if (currentTab === 'budget') main.innerHTML = renderBudgetTab(cycle, summary);
     else if (currentTab === 'savings') main.innerHTML = renderSavingsTab(cycle, summary);
@@ -6270,9 +6282,12 @@ function jsonOut(obj) {
 
     bindTabEvents(cycle);
     renderDockChatReply();
-    if (shouldAnimateIntro) {
-      introAnimDone = true;
-      runOverviewIntroAnimation(950);
+    if (animateOverview) {
+      introOverviewDone = true;
+      runIntroAnimation(950);
+    } else if (animateBudget) {
+      introBudgetBarsDone = true;
+      runIntroAnimation(950);
     }
   }
 
