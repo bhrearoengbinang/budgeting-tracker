@@ -6230,17 +6230,18 @@ function jsonOut(obj) {
   let introBudgetBarsDone = false;
   let introDonutDone = false;
   let introBudgetCompareDone = false;
+  let introObserver = null;
 
-  function runIntroAnimation(durationMs = 950) {
-    const main = document.getElementById('tab-content');
-    if (!main) return;
-    const numEls = Array.from(main.querySelectorAll('.anim-rp'));
-    const barEls = Array.from(main.querySelectorAll('[data-anim-bar]'));
-    const pctEls = Array.from(main.querySelectorAll('[data-anim-pct]'));
-    const donutEls = Array.from(main.querySelectorAll('[data-donut-len]'));
+  function animateIntroBlock(block, durationMs = 950) {
+    if (!block || block.dataset.animStarted) return;
+    block.dataset.animStarted = '1';
+    const numEls = Array.from(block.querySelectorAll('.anim-rp'));
+    const barEls = Array.from(block.querySelectorAll('[data-anim-bar]'));
+    const pctEls = Array.from(block.querySelectorAll('[data-anim-pct]'));
+    const donutEls = Array.from(block.querySelectorAll('[data-donut-len]'));
     if (!numEls.length && !barEls.length && !donutEls.length) return;
 
-    const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reduced = durationMs <= 0 || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     if (reduced) {
       numEls.forEach(el => { el.textContent = Number(el.dataset.target || 0).toLocaleString('id-ID'); });
       barEls.forEach(el => { el.style.width = `${el.dataset.animBar}%`; });
@@ -6287,6 +6288,36 @@ function jsonOut(obj) {
       }
     }
     requestAnimationFrame(tick);
+  }
+
+  function runIntroAnimation(durationMs = 950) {
+    if (introObserver) { introObserver.disconnect(); introObserver = null; }
+    const main = document.getElementById('tab-content');
+    if (!main) return;
+    const targets = main.querySelectorAll('.anim-rp, [data-anim-bar], [data-anim-pct], [data-donut-len]');
+    if (!targets.length) return;
+
+    const blocks = new Set();
+    targets.forEach(el => {
+      const block = el.closest('.budget-hero-card, .savings-card, .budget-cat-card, .surface-subtle, .card') || el;
+      blocks.add(block);
+    });
+
+    const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced || !('IntersectionObserver' in window)) {
+      blocks.forEach(b => animateIntroBlock(b, 0));
+      return;
+    }
+
+    introObserver = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        introObserver?.unobserve(entry.target);
+        animateIntroBlock(entry.target, durationMs);
+      }
+    }, { threshold: 0.12 });
+
+    blocks.forEach(b => introObserver.observe(b));
   }
 
   function renderAll() {
