@@ -4382,8 +4382,89 @@ function jsonOut(obj) {
           <h3 class="h3">Riwayat Setoran Siklus Ini (${savingsTxs.length})</h3>
           <div>${savingsTxHtml}</div>
         </div>
+      </div>
+    `;
+  }
 
-        <!-- Hutang & Cicilan Section -->
+  // =========================================================================
+  // 11C. TAB: HUTANG & CICILAN (TERPISAH DARI TABUNGAN & PENGELUARAN)
+  // =========================================================================
+  function renderDebtTab(cycle, s) {
+    const debtTxs = s.txs.filter(t => t.type === 'debt');
+    const debtBadgeHtml = s.totalDebt > 0 && s.totalDebtRemaining === 0
+      ? `<span class="badge badge-success">Lunas</span>`
+      : (s.debtAchieved
+        ? `<span class="badge badge-debt">Cicilan Siklus Lunas</span>`
+        : `<span class="badge badge-neutral">${s.debtRows.length} Pos</span>`);
+
+    const debtRowsHtml = s.debtRows.length ? s.debtRows.map(d => {
+      const barPct = d.totalAmount > 0 ? d.pctAllTime : d.pctCycle;
+      const pctLabel = d.totalAmount > 0 ? `${Math.round(d.pctAllTime)}% lunas` : `${Math.round(d.pctCycle)}% siklus`;
+      return `
+        <div class="budget-row-card" style="padding:14px;">
+          <div class="budget-cat-head">
+            <div class="row" style="gap:10px; min-width:0; flex:1;">
+              ${renderCategoryIcon(d, 'sm')}
+              <div style="min-width:0; flex:1;">
+                <div class="font-bold text-sm budget-cat-name">${esc(d.name)}</div>
+                <div class="text-xs muted tabular">Sisa: <strong class="text-debt">${formatRp(d.remaining)}</strong>${d.totalAmount > 0 ? ` / ${formatRp(d.totalAmount)}` : ''}</div>
+              </div>
+            </div>
+            <div class="row" style="gap:2px; flex-shrink:0;">
+              <button class="btn btn-ghost btn-icon edit-debt-btn" data-debt-id="${esc(d.id)}" title="Edit hutang">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
+              </button>
+              <button class="btn btn-danger-ghost btn-icon delete-debt-btn" data-debt-id="${esc(d.id)}" title="Hapus hutang">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path></svg>
+              </button>
+            </div>
+          </div>
+          ${(d.totalAmount > 0 || d.targetCycle > 0 || d.actualCycle > 0) ? renderDebtBar(barPct, { animate: !introDebtBarsDone }) : ''}
+          <div class="budget-cat-foot">
+            <div class="row-wrap text-xs muted tabular" style="gap:6px;">
+              <span>Realisasi siklus: <strong class="text-debt">${formatRp(d.actualCycle)}</strong></span>
+              <span class="badge ${d.achievedCycle ? 'badge-debt' : 'badge-neutral'}">${d.achievedCycle ? 'Terbayar' : pctLabel}</span>
+            </div>
+            <div class="input-prefix-wrap budget-cat-input-wrap">
+              <span class="input-prefix">Rp</span>
+              <input type="text" inputmode="numeric" class="input input-with-prefix tabular debt-cycle-input" data-debt-id="${esc(d.id)}" value="${d.targetCycle ? d.targetCycle.toLocaleString('id-ID') : ''}" placeholder="0" />
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('') : `
+      <div class="surface-subtle stack-xs" style="padding:18px; text-align:center; align-items:center;">
+        <div class="text-xs muted">Belum ada daftar hutang / cicilan. Tambahkan di formulir di bawah atau klik <strong>+ Tambah Hutang</strong>.</div>
+      </div>
+    `;
+
+    const debtTxHtml = debtTxs.length ? debtTxs.map(t => {
+      const cat = getCategoryById(t.categoryId, 'debt');
+      return `
+        <div class="row-between" style="padding:10px 0; border-bottom:1px solid var(--border); gap:10px;">
+          <div class="row" style="align-items:center; gap:10px; min-width:0; flex:1;">
+            ${renderTxIcon(t, cat)}
+            <div style="min-width:0; flex:1;">
+              <div class="font-bold text-sm budget-cat-name">${esc(t.description)}</div>
+              <div class="row-wrap text-xs muted" style="margin-top:3px;">
+                <span class="tabular">${formatDateID(t.date)}</span>
+                <span class="badge badge-debt" style="font-size:10.5px; padding:1px 6px;">${esc(cat ? cat.name : 'Cicilan Umum')}</span>
+              </div>
+            </div>
+          </div>
+          <div class="row" style="gap:4px; align-items:center; flex-shrink:0;">
+            <strong class="tabular text-sm text-debt">-${formatRp(t.amount)}</strong>
+            <button class="btn btn-ghost btn-icon edit-tx-btn" data-tx-id="${esc(t.id)}" title="Edit">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
+            </button>
+          </div>
+        </div>
+      `;
+    }).join('') : `<div class="text-xs muted" style="text-align:center; padding:18px 0;">Belum ada pembayaran cicilan di siklus ini. Ketik <strong>bayar cicilan 500rb</strong> di chat atau klik <strong>+ Bayar Cicilan</strong>.</div>`;
+
+    return `
+      <div class="stack">
+        <!-- Debt Summary Card -->
         <div class="debt-card">
           <div class="savings-card-head">
             <div class="savings-title-group">
@@ -4391,14 +4472,14 @@ function jsonOut(obj) {
               <div style="min-width:0;">
                 <div class="row" style="gap:6px; flex-wrap:wrap; align-items:center;">
                   <h2 class="h2" style="font-size:16px;">Hutang &amp; Cicilan</h2>
-                  ${s.totalDebt > 0 && s.totalDebtRemaining === 0 ? `<span class="badge badge-success">Lunas</span>` : (s.debtAchieved ? `<span class="badge badge-debt">Cicilan Siklus Lunas</span>` : `<span class="badge badge-neutral">${s.debtRows.length} Pos</span>`)}
+                  ${debtBadgeHtml}
                 </div>
                 <div class="text-xs muted">Terpisah dari pengeluaran · ${esc(cycle.label)}</div>
               </div>
             </div>
             <div class="row-wrap" style="gap:6px;">
-              <button type="button" id="btn-savings-quick-debt" class="btn btn-primary btn-sm">+ Bayar Cicilan</button>
-              <button type="button" id="btn-savings-add-debt" class="btn btn-secondary btn-sm">+ Tambah Hutang</button>
+              <button type="button" id="btn-debt-quick-pay" class="btn btn-primary btn-sm">+ Bayar Cicilan</button>
+              <button type="button" id="btn-debt-add-modal" class="btn btn-secondary btn-sm">+ Tambah Hutang</button>
             </div>
           </div>
 
@@ -4410,7 +4491,7 @@ function jsonOut(obj) {
             <div class="savings-val-col-right" style="min-width:0;">
               <div class="kpi-label">Cicilan / Realisasi</div>
               <div class="savings-hero-val tabular text-debt" style="font-size:16px;">${formatRp(s.totalDebtPaidCycle)}</div>
-              <div class="text-xs muted tabular">dari ${formatRp(s.debtTargetCycle)}</div>
+              <div class="text-xs muted tabular">dari <span id="debt-tab-target-val">${formatRp(s.debtTargetCycle)}</span></div>
             </div>
             <div class="savings-val-col-right" style="min-width:0;">
               <div class="kpi-label">Sisa Hutang</div>
@@ -4418,37 +4499,51 @@ function jsonOut(obj) {
             </div>
           </div>
 
-          ${(s.totalDebt > 0 || s.debtTargetCycle > 0 || s.totalDebtPaidCycle > 0) ? renderDebtBar(s.totalDebt > 0 ? s.debtPayoffPct : s.debtCyclePct, { large: true, animate: !introSavingsBarsDone }) : ''}
+          ${(s.totalDebt > 0 || s.debtTargetCycle > 0 || s.totalDebtPaidCycle > 0) ? renderDebtBar(s.totalDebt > 0 ? s.debtPayoffPct : s.debtCyclePct, { large: true, animate: !introDebtBarsDone }) : ''}
+        </div>
 
-          ${s.debtRows.length ? `
-            <div class="savings-goal-list">
-              ${s.debtRows.map(d => {
-                const barPct = d.totalAmount > 0 ? d.pctAllTime : d.pctCycle;
-                return `
-                  <div class="budget-row-card" style="padding:12px;">
-                    <div class="budget-cat-head">
-                      <div class="row" style="gap:10px; min-width:0; flex:1;">
-                        ${renderCategoryIcon(d, 'sm')}
-                        <div style="min-width:0; flex:1;">
-                          <div class="font-bold text-sm budget-cat-name">${esc(d.name)}</div>
-                          <div class="text-xs muted tabular">Sisa: <strong class="text-debt">${formatRp(d.remaining)}</strong>${d.totalAmount > 0 ? ` / ${formatRp(d.totalAmount)}` : ''} · Realisasi siklus: <strong>${formatRp(d.actualCycle)}</strong></div>
-                        </div>
-                      </div>
-                      <div class="row" style="gap:2px; flex-shrink:0;">
-                        <button class="btn btn-ghost btn-icon edit-debt-btn" data-debt-id="${esc(d.id)}" title="Edit hutang">
-                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
-                        </button>
-                        <button class="btn btn-danger-ghost btn-icon delete-debt-btn" data-debt-id="${esc(d.id)}" title="Hapus hutang">
-                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path></svg>
-                        </button>
-                      </div>
-                    </div>
-                    ${(d.totalAmount > 0 || d.targetCycle > 0 || d.actualCycle > 0) ? renderDebtBar(barPct, { animate: !introSavingsBarsDone }) : ''}
-                  </div>
-                `;
-              }).join('')}
+        <!-- Debt List -->
+        <div class="card card-pad stack-sm">
+          <div class="row-between" style="flex-wrap:wrap; gap:6px;">
+            <div>
+              <h3 class="h3">Daftar Hutang &amp; Cicilan (${s.debtRows.length})</h3>
+              <div class="text-xs muted">Nominal cicilan bulanan tersimpan otomatis saat diketik.</div>
             </div>
-          ` : `<div class="text-xs muted">Belum ada daftar hutang / cicilan. Klik <strong>+ Tambah Hutang</strong> untuk mulai melacak.</div>`}
+            <span id="debt-autosave-status" class="badge badge-neutral text-xs">Tersimpan otomatis</span>
+          </div>
+          <div class="stack-sm">${debtRowsHtml}</div>
+        </div>
+
+        <!-- Add Debt Inline Form -->
+        <div class="card card-pad stack-sm">
+          <h3 class="h3">Tambah Hutang / Cicilan</h3>
+          <form id="form-quick-add-debt" class="savings-add-grid">
+            <div class="stack-xs">
+              <label for="quick-debt-name" class="text-xs muted font-bold">Nama Hutang / Cicilan</label>
+              <input id="quick-debt-name" type="text" required class="input" placeholder="Misal: Cicilan Motor, KPR..." />
+            </div>
+            <div class="stack-xs">
+              <label for="quick-debt-total" class="text-xs muted font-bold">Total Hutang (Rp)</label>
+              <div class="input-prefix-wrap">
+                <span class="input-prefix">Rp</span>
+                <input id="quick-debt-total" type="text" inputmode="numeric" class="input input-with-prefix tabular" placeholder="0" />
+              </div>
+            </div>
+            <div class="stack-xs">
+              <label for="quick-debt-monthly" class="text-xs muted font-bold">Cicilan / Bulan (Rp)</label>
+              <div class="input-prefix-wrap">
+                <span class="input-prefix">Rp</span>
+                <input id="quick-debt-monthly" type="text" inputmode="numeric" class="input input-with-prefix tabular" placeholder="0" />
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary savings-add-btn" style="height:39px;">+ Tambah</button>
+          </form>
+        </div>
+
+        <!-- Cycle Debt Payments History -->
+        <div class="card card-pad stack-sm">
+          <h3 class="h3">Riwayat Pembayaran Cicilan Siklus Ini (${debtTxs.length})</h3>
+          <div>${debtTxHtml}</div>
         </div>
       </div>
     `;
@@ -5915,9 +6010,9 @@ function jsonOut(obj) {
       });
       document.getElementById('btn-quick-add-debt')?.addEventListener('click', () => openTransactionModal(null, 'manual', 'debt'));
       document.getElementById('btn-edit-debt-link')?.addEventListener('click', () => {
-        currentTab = 'savings';
+        currentTab = 'debt';
         renderAll();
-        document.querySelector('.debt-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        window.scrollTo({ top: 0, behavior: 'smooth' });
       });
       document.getElementById('btn-see-all-tx')?.addEventListener('click', () => { txFilters = { search: '', type: 'all', category: 'all' }; currentTab = 'transactions'; renderAll(); });
       document.getElementById('btn-quick-import-mybca')?.addEventListener('click', () => { currentTab = 'mybca'; renderAll(); });
@@ -6174,23 +6269,6 @@ function jsonOut(obj) {
       });
 
       document.getElementById('btn-savings-quick-deposit')?.addEventListener('click', () => openTransactionModal(null, 'manual', 'savings'));
-      document.getElementById('btn-savings-quick-debt')?.addEventListener('click', () => openTransactionModal(null, 'manual', 'debt'));
-      document.getElementById('btn-savings-add-debt')?.addEventListener('click', () => openDebtModal(null));
-      document.querySelectorAll('.edit-debt-btn').forEach(btn => {
-        btn.addEventListener('click', () => openDebtModal(btn.dataset.debtId));
-      });
-      document.querySelectorAll('.delete-debt-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const id = btn.dataset.debtId;
-          const d = (state.debts || []).find(x => x.id === id);
-          if (!d) return;
-          if (!confirm(`Hapus hutang "${d.name}"? Riwayat transaksi pembayaran tetap tersimpan.`)) return;
-          state.debts = (state.debts || []).filter(x => x.id !== id);
-          saveState();
-          showToast('Hutang / cicilan dihapus.');
-          renderAll();
-        });
-      });
 
       document.getElementById('form-quick-add-savings')?.addEventListener('submit', (e) => {
         e.preventDefault();
@@ -6240,6 +6318,94 @@ function jsonOut(obj) {
           showToast('Pos tabungan dihapus.');
           renderAll();
         });
+      });
+      document.querySelectorAll('.edit-tx-btn').forEach(btn => btn.addEventListener('click', () => openTransactionModal(btn.dataset.txId)));
+    }
+
+    if (currentTab === 'debt') {
+      const debtInputs = Array.from(document.querySelectorAll('.debt-cycle-input'));
+      const quickDebtTotalEl = document.getElementById('quick-debt-total');
+      const quickDebtMonthlyEl = document.getElementById('quick-debt-monthly');
+      const debtStatusBadge = document.getElementById('debt-autosave-status');
+      let debtSaveTimer = null;
+
+      function setDebtStatus(label, isSaving = false) {
+        if (!debtStatusBadge) return;
+        debtStatusBadge.textContent = label;
+        debtStatusBadge.className = `badge text-xs ${isSaving ? 'badge-warning' : 'badge-success'}`;
+      }
+
+      function persistDebtRealtime() {
+        const targetObj = ensureCycleBudget(cycle.key);
+        targetObj.debtAllocations = targetObj.debtAllocations || {};
+        debtInputs.forEach(inp => {
+          targetObj.debtAllocations[inp.dataset.debtId] = Number(inp.value.replace(/[^0-9]/g, '')) || 0;
+        });
+        saveState();
+        setDebtStatus('Tersimpan otomatis', false);
+        const sNow = computeCycleSummary(cycle);
+        const targetValEl = document.getElementById('debt-tab-target-val');
+        if (targetValEl) targetValEl.textContent = formatRp(sNow.debtTargetCycle);
+      }
+
+      debtInputs.forEach(inp => {
+        inp.addEventListener('input', () => {
+          const digits = inp.value.replace(/[^0-9]/g, '');
+          inp.value = digits ? Number(digits).toLocaleString('id-ID') : '';
+          setDebtStatus('Menyimpan...', true);
+          clearTimeout(debtSaveTimer);
+          debtSaveTimer = setTimeout(persistDebtRealtime, 350);
+        });
+        inp.addEventListener('change', () => {
+          clearTimeout(debtSaveTimer);
+          persistDebtRealtime();
+        });
+      });
+
+      [quickDebtTotalEl, quickDebtMonthlyEl].filter(Boolean).forEach(inp => {
+        inp.addEventListener('input', () => {
+          const digits = inp.value.replace(/[^0-9]/g, '');
+          inp.value = digits ? Number(digits).toLocaleString('id-ID') : '';
+        });
+      });
+
+      document.getElementById('btn-debt-quick-pay')?.addEventListener('click', () => openTransactionModal(null, 'manual', 'debt'));
+      document.getElementById('btn-debt-add-modal')?.addEventListener('click', () => openDebtModal(null));
+      document.querySelectorAll('.edit-debt-btn').forEach(btn => btn.addEventListener('click', () => openDebtModal(btn.dataset.debtId)));
+      document.querySelectorAll('.delete-debt-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.debtId;
+          const d = (state.debts || []).find(x => x.id === id);
+          if (!d) return;
+          if (!confirm(`Hapus hutang "${d.name}"? Riwayat transaksi pembayaran tetap tersimpan.`)) return;
+          state.debts = (state.debts || []).filter(x => x.id !== id);
+          state.transactions.forEach(t => { if (t.type === 'debt' && t.categoryId === id) t.categoryId = null; });
+          Object.values(state.cycleBudgets).forEach(b => { if (b.debtAllocations) delete b.debtAllocations[id]; });
+          saveState();
+          showToast('Hutang / cicilan dihapus.');
+          renderAll();
+        });
+      });
+      document.getElementById('form-quick-add-debt')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = document.getElementById('quick-debt-name').value.trim();
+        const totalAmount = Number(quickDebtTotalEl?.value.replace(/[^0-9]/g, '')) || 0;
+        const monthlyTarget = Number(quickDebtMonthlyEl?.value.replace(/[^0-9]/g, '')) || 0;
+        if (!name) return;
+        clearTimeout(debtSaveTimer);
+        state.debts = state.debts || [];
+        state.debts.push({
+          id: uid('debt'),
+          name,
+          totalAmount,
+          monthlyTarget,
+          icon: inferCategoryIconKey(name, 'cicilan'),
+          colorIdx: state.debts.length % CHART_COLORS.length,
+          keywords: [name.toLowerCase()]
+        });
+        saveState();
+        showToast(`Hutang / cicilan "${name}" ditambahkan!`);
+        renderAll();
       });
       document.querySelectorAll('.edit-tx-btn').forEach(btn => btn.addEventListener('click', () => openTransactionModal(btn.dataset.txId)));
     }
@@ -6617,6 +6783,7 @@ function jsonOut(obj) {
   let introOverviewDone = false;
   let introBudgetBarsDone = false;
   let introSavingsBarsDone = false;
+  let introDebtBarsDone = false;
   let introDonutDone = false;
   let introBudgetCompareDone = false;
   let introObserver = null;
@@ -6718,11 +6885,13 @@ function jsonOut(obj) {
     const animateOverview = !introOverviewDone && currentTab === 'overview';
     const animateBudget = !introBudgetBarsDone && currentTab === 'budget';
     const animateSavings = !introSavingsBarsDone && currentTab === 'savings';
+    const animateDebt = !introDebtBarsDone && currentTab === 'debt';
     const animateDonut = !introDonutDone && currentTab === 'overview' && overviewChartMode === 'donut';
     const animateBudgetCmp = !introBudgetCompareDone && currentTab === 'overview' && overviewChartMode === 'budget';
     if (currentTab === 'overview') main.innerHTML = renderOverviewTab(cycle, summary);
     else if (currentTab === 'budget') main.innerHTML = renderBudgetTab(cycle, summary);
     else if (currentTab === 'savings') main.innerHTML = renderSavingsTab(cycle, summary);
+    else if (currentTab === 'debt') main.innerHTML = renderDebtTab(cycle, summary);
     else if (currentTab === 'transactions') main.innerHTML = renderTransactionsTab(cycle, summary);
     else if (currentTab === 'mybca') main.innerHTML = renderMyBCATab(cycle);
     else if (currentTab === 'schedule') main.innerHTML = renderScheduleTab();
@@ -6739,6 +6908,9 @@ function jsonOut(obj) {
       runIntroAnimation(950);
     } else if (animateSavings) {
       introSavingsBarsDone = true;
+      runIntroAnimation(950);
+    } else if (animateDebt) {
+      introDebtBarsDone = true;
       runIntroAnimation(950);
     }
   }
