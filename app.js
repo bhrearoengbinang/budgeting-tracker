@@ -3357,6 +3357,11 @@ function jsonOut(obj) {
     const isCurrent = cycle.key === todayCycle.key;
 
     document.getElementById('btn-cycle-label').textContent = cycle.label;
+    const settingsBtn = document.getElementById('btn-open-settings');
+    if (settingsBtn) {
+      settingsBtn.classList.toggle('btn-secondary', currentTab === 'schedule');
+      settingsBtn.classList.toggle('btn-ghost', currentTab !== 'schedule');
+    }
 
     const navBadge = document.getElementById('nav-uncat-badge');
     const mobBadge = document.getElementById('mob-uncat-badge');
@@ -4776,6 +4781,10 @@ function jsonOut(obj) {
         </div>
 
         ${weeksHtml || `<div class="card card-pad text-xs muted" style="text-align:center; padding:32px;">Belum ada transaksi pada siklus ini.</div>`}
+
+        <div id="tx-import-section" class="stack-sm" style="margin-top:8px;">
+          ${renderMyBCATab(cycle)}
+        </div>
       </div>
     `;
   }
@@ -6031,8 +6040,12 @@ function jsonOut(obj) {
     document.getElementById('btn-open-mp-crosscheck')?.addEventListener('click', openMarketplaceCrossCheckModal);
     if (currentTab === 'overview') {
       document.getElementById('btn-welcome-budget')?.addEventListener('click', () => { currentTab = 'budget'; renderAll(); });
-      document.getElementById('btn-welcome-mybca')?.addEventListener('click', () => { currentTab = 'mybca'; renderAll(); });
-      document.getElementById('btn-welcome-sync')?.addEventListener('click', () => { currentTab = 'schedule'; renderAll(); });
+      document.getElementById('btn-welcome-mybca')?.addEventListener('click', () => {
+        currentTab = 'transactions';
+        renderAll();
+        document.getElementById('tx-import-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+      document.getElementById('btn-welcome-sync')?.addEventListener('click', () => { currentTab = 'schedule'; scheduleYear = selectedCycle.year; renderAll(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
       document.getElementById('btn-go-uncat')?.addEventListener('click', () => { txFilters = { search: '', type: 'all', category: 'uncategorized' }; currentTab = 'transactions'; renderAll(); });
       document.querySelector('[data-action="go-uncat"]')?.addEventListener('click', () => { txFilters = { search: '', type: 'all', category: 'uncategorized' }; currentTab = 'transactions'; renderAll(); });
       document.getElementById('btn-edit-budget-link')?.addEventListener('click', () => { currentTab = 'budget'; renderAll(); });
@@ -6054,7 +6067,11 @@ function jsonOut(obj) {
         window.scrollTo({ top: 0, behavior: 'smooth' });
       });
       document.getElementById('btn-see-all-tx')?.addEventListener('click', () => { txFilters = { search: '', type: 'all', category: 'all' }; currentTab = 'transactions'; renderAll(); });
-      document.getElementById('btn-quick-import-mybca')?.addEventListener('click', () => { currentTab = 'mybca'; renderAll(); });
+      document.getElementById('btn-quick-import-mybca')?.addEventListener('click', () => {
+        currentTab = 'transactions';
+        renderAll();
+        document.getElementById('tx-import-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
       document.querySelectorAll('.chart-mode-btn').forEach(btn => {
         btn.addEventListener('click', () => {
           const mode = btn.dataset.chartMode === 'budget' ? 'budget' : 'donut';
@@ -6500,7 +6517,7 @@ function jsonOut(obj) {
       });
     }
 
-    if (currentTab === 'mybca') {
+    if (currentTab === 'mybca' || currentTab === 'transactions') {
       const pasteArea = document.getElementById('mybca-paste-area');
       const yearSel = document.getElementById('mybca-year-select');
       const fileInput = document.getElementById('mybca-file-input');
@@ -7223,9 +7240,15 @@ function jsonOut(obj) {
 
   document.getElementById('btn-prev-cycle').addEventListener('click', () => { selectedCycle = shiftMonth(selectedCycle.year, selectedCycle.month, -1); renderAll(); });
   document.getElementById('btn-next-cycle').addEventListener('click', () => { selectedCycle = shiftMonth(selectedCycle.year, selectedCycle.month, 1); renderAll(); });
-  document.getElementById('btn-cycle-label').addEventListener('click', () => { currentTab = 'schedule'; scheduleYear = selectedCycle.year; renderAll(); });
+  document.getElementById('btn-cycle-label').addEventListener('click', () => { currentTab = 'schedule'; scheduleYear = selectedCycle.year; renderAll(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
   document.getElementById('btn-open-tx-modal')?.addEventListener('click', () => openTransactionModal(null));
   document.getElementById('btn-toggle-theme').addEventListener('click', toggleTheme);
+  document.getElementById('btn-open-settings')?.addEventListener('click', () => {
+    currentTab = currentTab === 'schedule' ? 'overview' : 'schedule';
+    scheduleYear = selectedCycle.year;
+    renderAll();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
   document.getElementById('btn-sync-header')?.addEventListener('click', () => smartSyncWithCloud(false));
 
   function startDockChatTypewriter() {

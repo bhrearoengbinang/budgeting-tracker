@@ -317,7 +317,7 @@ button, input, select, textarea {
   -webkit-backdrop-filter: blur(14px);
   border-top: 1px solid var(--border);
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   padding: 6px 2px calc(8px + env(safe-area-inset-bottom, 0px));
 }
 
@@ -336,7 +336,7 @@ button, input, select, textarea {
   justify-content: center;
   gap: 2px;
   padding: 6px 1px;
-  font-size: 9.2px;
+  font-size: 10.5px;
   font-weight: 500;
   cursor: pointer;
   border-radius: 10px;
