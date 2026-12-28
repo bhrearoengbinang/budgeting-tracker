@@ -3797,8 +3797,24 @@ function jsonOut(obj) {
         ? `<span class="badge badge-debt">Cicilan Siklus Lunas</span>`
         : (s.debtRows.length > 0 ? `<span class="badge badge-neutral">Berjalan</span>` : `<span class="badge badge-neutral">Belum Diatur</span>`));
 
-    const debtItemsHtml = s.debtRows.length ? `
-      <div class="savings-goal-list">
+    const debtItemsHtml = s.debtRows.length === 1 ? (() => {
+      const d = s.debtRows[0];
+      return `
+        <div class="debt-single-strip">
+          <div class="row" style="gap:8px; min-width:0;">
+            ${renderCategoryIcon(d, 'sm')}
+            <div style="min-width:0;">
+              <div class="font-bold text-xs budget-cat-name">${esc(d.name)}</div>
+              <div class="text-xs muted tabular">Cicilan/bln: <strong style="color:var(--text);">${formatRp(d.targetCycle)}</strong></div>
+            </div>
+          </div>
+          ${d.achievedCycle
+            ? `<span class="badge badge-debt">Cicilan Siklus Lunas</span>`
+            : (d.targetCycle > 0 ? `<span class="badge badge-neutral tabular">Kurang ${formatRp(d.remainingCycle)}</span>` : '')}
+        </div>
+      `;
+    })() : (s.debtRows.length > 1 ? `
+      <div class="debt-list-grid">
         ${s.debtRows.map(d => {
           const barPct = d.totalAmount > 0 ? d.pctAllTime : d.pctCycle;
           return `
@@ -3808,24 +3824,25 @@ function jsonOut(obj) {
                   ${renderCategoryIcon(d, 'sm')}
                   <div style="min-width:0; flex:1;">
                     <div class="font-bold text-xs budget-cat-name">${esc(d.name)}</div>
-                    <div class="text-xs muted tabular" style="font-size:11px;">Sisa hutang: <strong class="text-debt">${formatRp(d.remaining)}</strong>${d.totalAmount > 0 ? ` / ${formatRp(d.totalAmount)}` : ''}</div>
+                    <div class="text-xs muted tabular" style="font-size:11px;">Sisa: <strong class="text-debt">${formatRp(d.remaining)}</strong>${d.totalAmount > 0 ? ` / ${formatRp(d.totalAmount)}` : ''}</div>
                   </div>
                 </div>
                 ${d.achievedCycle
                   ? `<span class="badge badge-debt" style="font-size:10.5px;">Terbayar</span>`
-                  : (d.targetCycle > 0 ? `<span class="text-xs muted tabular">Kurang ${formatRp(d.remainingCycle)}</span>` : '')}
+                  : (d.targetCycle > 0 ? `<span class="badge badge-neutral tabular" style="font-size:10.5px;">-${formatRp(d.remainingCycle)}</span>` : '')}
               </div>
               ${(d.totalAmount > 0 || d.targetCycle > 0 || d.actualCycle > 0) ? renderDebtBar(barPct, { animate: animateIntro }) : ''}
               <div class="row-between text-xs muted tabular">
-                <span>Realisasi siklus: <strong style="color:var(--text);">${formatRp(d.actualCycle)}</strong></span>
-                <span>Cicilan/bln: <strong style="color:var(--text);">${formatRp(d.targetCycle)}</strong></span>
+                <span>Siklus: <strong style="color:var(--text);">${formatRp(d.actualCycle)}</strong></span>
+                <span>Target: <strong style="color:var(--text);">${formatRp(d.targetCycle)}</strong></span>
               </div>
             </div>
           `;
         }).join('')}
       </div>
-    ` : '';
+    ` : '');
 
+    const debtCycleRem = Math.max(0, s.debtTargetCycle - s.totalDebtPaidCycle);
     const debtOverviewCardHtml = (s.debtRows.length > 0 || s.totalDebtPaidCycle > 0) ? `
       <div class="debt-card">
         <div class="savings-card-head">
@@ -3845,23 +3862,29 @@ function jsonOut(obj) {
           </div>
         </div>
 
-        <div class="savings-values" style="grid-template-columns: repeat(3, 1fr);">
-          <div style="min-width:0;">
+        <div class="debt-values">
+          <div class="debt-val-col">
             <div class="kpi-label">Total Hutang</div>
-            <div class="savings-hero-val tabular" style="font-size:16px;">${animRpHtml(s.totalDebt)}</div>
+            <div class="debt-val-num tabular">${animRpHtml(s.totalDebt)}</div>
           </div>
-          <div class="savings-val-col-right" style="min-width:0;">
-            <div class="kpi-label">Realisasi / Cicilan Bln</div>
-            <div class="savings-hero-val tabular text-debt" style="font-size:16px;">${animRpHtml(s.totalDebtPaidCycle)}</div>
+          <div class="debt-val-col">
+            <div class="kpi-label">Realisasi Cicilan</div>
+            <div class="debt-val-num tabular text-debt">${animRpHtml(s.totalDebtPaidCycle)}</div>
             <div class="text-xs muted tabular">dari ${animRpHtml(s.debtTargetCycle)}</div>
           </div>
-          <div class="savings-val-col-right" style="min-width:0;">
+          <div class="debt-val-col">
             <div class="kpi-label">Sisa Hutang</div>
-            <div class="savings-hero-val tabular" style="font-size:16px;">${animRpHtml(s.totalDebtRemaining)}</div>
+            <div class="debt-val-num tabular">${animRpHtml(s.totalDebtRemaining)}</div>
           </div>
         </div>
 
         ${(s.totalDebt > 0 || s.debtTargetCycle > 0 || s.totalDebtPaidCycle > 0) ? renderDebtBar(s.totalDebt > 0 ? s.debtPayoffPct : s.debtCyclePct, { large: true, animate: animateIntro }) : ''}
+
+        <div class="row-between text-xs muted tabular" style="gap:8px; flex-wrap:wrap;">
+          <span>${s.debtTargetCycle > 0 ? (s.debtAchieved ? 'Cicilan siklus ini sudah lunas.' : `Sisa cicilan siklus ini: <strong style="color:var(--text);">${formatRp(debtCycleRem)}</strong>`) : 'Atur nominal cicilan bulanan di tab Hutang / Cicilan.'}</span>
+          ${s.totalDebt > 0 ? `<span>Terbayar total: <strong class="text-debt">${formatRp(Math.max(0, s.totalDebt - s.totalDebtRemaining))}</strong></span>` : ''}
+        </div>
+
         ${debtItemsHtml}
       </div>
     ` : '';
@@ -4483,19 +4506,19 @@ function jsonOut(obj) {
             </div>
           </div>
 
-          <div class="savings-values" style="grid-template-columns: repeat(3, 1fr);">
-            <div style="min-width:0;">
+          <div class="debt-values">
+            <div class="debt-val-col">
               <div class="kpi-label">Total Hutang</div>
-              <div class="savings-hero-val tabular" style="font-size:16px;">${formatRp(s.totalDebt)}</div>
+              <div class="debt-val-num tabular">${formatRp(s.totalDebt)}</div>
             </div>
-            <div class="savings-val-col-right" style="min-width:0;">
-              <div class="kpi-label">Cicilan / Realisasi</div>
-              <div class="savings-hero-val tabular text-debt" style="font-size:16px;">${formatRp(s.totalDebtPaidCycle)}</div>
+            <div class="debt-val-col">
+              <div class="kpi-label">Realisasi Cicilan</div>
+              <div class="debt-val-num tabular text-debt">${formatRp(s.totalDebtPaidCycle)}</div>
               <div class="text-xs muted tabular">dari <span id="debt-tab-target-val">${formatRp(s.debtTargetCycle)}</span></div>
             </div>
-            <div class="savings-val-col-right" style="min-width:0;">
+            <div class="debt-val-col">
               <div class="kpi-label">Sisa Hutang</div>
-              <div class="savings-hero-val tabular" style="font-size:16px;">${formatRp(s.totalDebtRemaining)}</div>
+              <div class="debt-val-num tabular">${formatRp(s.totalDebtRemaining)}</div>
             </div>
           </div>
 
