@@ -481,6 +481,9 @@ button, input, select, textarea {
 .badge-neutral { background: var(--surface-subtle); color: var(--text-muted); border: 1px solid var(--border); }
 .badge-savings { background: var(--savings-soft); color: var(--savings); }
 .text-savings { color: var(--savings); }
+.badge-debt { background: rgba(217, 119, 6, 0.12); color: #B45309; }
+.text-debt { color: #B45309; }
+[data-theme="dark"] .badge-debt, [data-theme="dark"] .text-debt { color: #FBBF24; }
 
 /* Inputs */
 .input {
@@ -1734,6 +1737,22 @@ tbody tr:hover { background: var(--surface-subtle); }
   height: 100%;
   border-radius: 999px;
   background: var(--savings-fill);
+  transition: width 260ms ease;
+}
+.debt-card {
+  background: rgba(217, 119, 6, 0.06);
+  border: 1px solid rgba(217, 119, 6, 0.24);
+  border-radius: 18px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: var(--shadow-sm);
+}
+.debt-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #F59E0B, #D97706);
   transition: width 260ms ease;
 }
 .savings-goal-list {

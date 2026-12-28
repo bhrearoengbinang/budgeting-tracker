@@ -305,6 +305,7 @@ function jsonOut(obj) {
       expenseCategories: [], // 100% milik user — tidak dipaksa kategori bawaan!
       incomeCategories: JSON.parse(JSON.stringify(DEFAULT_INCOME_CATEGORIES)),
       savingsGoals: [], // pos/target tabungan milik user (bukan bagian dari pengeluaran)
+      debts: [], // daftar hutang / cicilan milik user
       wallets: createDefaultWallets(), // rekening utama + dompet tambahan milik user
       descriptionRules: [],
       cycleBudgets: {},
@@ -484,6 +485,7 @@ function jsonOut(obj) {
           ...createEmptyState(),
           ...parsed,
           savingsGoals: Array.isArray(parsed.savingsGoals) ? parsed.savingsGoals : [],
+          debts: Array.isArray(parsed.debts) ? parsed.debts : [],
           wallets: Array.isArray(parsed.wallets) && parsed.wallets.length ? parsed.wallets : createDefaultWallets(),
           descriptionRules: Array.isArray(parsed.descriptionRules) ? parsed.descriptionRules : [],
           settings: { ...(parsed.settings || {}) }
@@ -1152,19 +1154,22 @@ function jsonOut(obj) {
   function getCategoryListForType(type) {
     if (type === 'income') return state.incomeCategories || [];
     if (type === 'savings') return state.savingsGoals || [];
+    if (type === 'debt') return state.debts || [];
     return state.expenseCategories || [];
   }
 
   function nextTxType(type) {
     if (type === 'expense') return 'income';
     if (type === 'income') return 'savings';
-    if (type === 'savings') return (state.wallets && state.wallets.length >= 2) ? 'transfer' : 'expense';
+    if (type === 'savings') return 'debt';
+    if (type === 'debt') return (state.wallets && state.wallets.length >= 2) ? 'transfer' : 'expense';
     return 'expense';
   }
 
   function txTypeLabel(type) {
     if (type === 'income') return 'Pemasukan';
     if (type === 'savings') return 'Tabungan';
+    if (type === 'debt') return 'Cicilan';
     if (type === 'transfer') return 'Transfer';
     return 'Pengeluaran';
   }
@@ -2616,22 +2621,24 @@ function jsonOut(obj) {
       }
       desc = desc.replace(/^[\s\-:,]+|[\s\-:,]+$/g, '').replace(/\s+/g, ' ').trim();
 
-      // 5. Infer income vs savings vs expense
+      // 5. Infer income vs debt vs savings vs expense
       let type = 'expense';
       if (amtInfo.sign === '+') {
         type = 'income';
       } else if (amtInfo.sign === '-') {
         type = 'expense';
       } else {
+        const hasDebtCue = /\b(cicilan|nyicil|angsuran|kpr|kpa|paylater|bayar\s+hutang|bayar\s+utang|pelunasan)\b/i.test(seg);
         const hasSavingsCue = /\b(nabung|menabung|tabung|tabungan|setor\s+tabungan|sisihkan|sisihin|saving|savings|dana\s+darurat|invest|investasi|reksadana|reksa\s+dana|bibit|ajaib|stockbit|deposito|beli\s+emas|tabung\s+emas)\b/i.test(seg);
         const hasIncomeCue = /\b(gaji|gajian|salary|payroll|bonus|thr|insentif|komisi|pemasukan|uang masuk|dana masuk|tf masuk|transfer masuk|terima|dapat|dapet|dpt|refund|cashback|reimburse|dividen|bunga|freelance|honor|fee|jual|jualan|untung|profit|pendapatan|dibayar|balikin|hadiah|angpao|masuk)\b/i.test(seg);
         const hasStrongExpenseCue = /\b(beli|bayar|jajan|makan|minum|ngopi|kopi|ongkir|parkir|bensin|tol|kos|kost|sewa|listrik|pln|belanja|topup|top up|keluar|pengeluaran|cicilan|tagihan|checkout)\b/i.test(seg);
-        if (hasSavingsCue && !hasIncomeCue) type = 'savings';
-        else if (hasIncomeCue && !hasStrongExpenseCue && !hasSavingsCue) type = 'income';
+        if (hasDebtCue && !hasIncomeCue) type = 'debt';
+        else if (hasSavingsCue && !hasIncomeCue) type = 'savings';
+        else if (hasIncomeCue && !hasStrongExpenseCue && !hasSavingsCue && !hasDebtCue) type = 'income';
       }
 
       const walletId = walletHint.usedWallet ? walletHint.usedWallet.id : primaryW.id;
-      if (!desc) desc = type === 'income' ? 'Pemasukan' : (type === 'savings' ? 'Tabungan' : 'Pengeluaran');
+      if (!desc) desc = type === 'income' ? 'Pemasukan' : (type === 'savings' ? 'Tabungan' : (type === 'debt' ? 'Cicilan' : 'Pengeluaran'));
       desc = desc.charAt(0).toUpperCase() + desc.slice(1);
       desc = applyDescriptionRules(desc, seg);
 
@@ -2907,26 +2914,30 @@ function jsonOut(obj) {
   // 7. CYCLE METRICS & HELPERS
   // =========================================================================
   function getCycleBudgetData(cycleKey) {
-    if (!state.cycleBudgets[cycleKey]) return { incomeTarget: 0, savingsTarget: 0, allocations: {}, savingsAllocations: {}, isEmpty: true };
+    if (!state.cycleBudgets[cycleKey]) return { incomeTarget: 0, savingsTarget: 0, allocations: {}, savingsAllocations: {}, debtAllocations: {}, isEmpty: true };
     const b = state.cycleBudgets[cycleKey];
     const allocs = b.allocations || {};
     const savAllocs = b.savingsAllocations || {};
+    const debtAllocs = b.debtAllocations || {};
     const total = Object.values(allocs).reduce((a, v) => a + (Number(v) || 0), 0);
     const totalSav = Object.values(savAllocs).reduce((a, v) => a + (Number(v) || 0), 0);
+    const totalDebt = Object.values(debtAllocs).reduce((a, v) => a + (Number(v) || 0), 0);
     return {
       ...b,
       savingsTarget: Number(b.savingsTarget) || 0,
       savingsAllocations: savAllocs,
-      isEmpty: total === 0 && totalSav === 0 && !(b.incomeTarget > 0) && !(b.savingsTarget > 0)
+      debtAllocations: debtAllocs,
+      isEmpty: total === 0 && totalSav === 0 && totalDebt === 0 && !(b.incomeTarget > 0) && !(b.savingsTarget > 0)
     };
   }
 
   function ensureCycleBudget(cycleKey) {
     if (!state.cycleBudgets[cycleKey]) {
-      state.cycleBudgets[cycleKey] = { incomeTarget: 0, savingsTarget: 0, allocations: {}, savingsAllocations: {} };
+      state.cycleBudgets[cycleKey] = { incomeTarget: 0, savingsTarget: 0, allocations: {}, savingsAllocations: {}, debtAllocations: {} };
     } else {
       if (!state.cycleBudgets[cycleKey].allocations) state.cycleBudgets[cycleKey].allocations = {};
       if (!state.cycleBudgets[cycleKey].savingsAllocations) state.cycleBudgets[cycleKey].savingsAllocations = {};
+      if (!state.cycleBudgets[cycleKey].debtAllocations) state.cycleBudgets[cycleKey].debtAllocations = {};
       if (state.cycleBudgets[cycleKey].savingsTarget === undefined) state.cycleBudgets[cycleKey].savingsTarget = 0;
     }
     return state.cycleBudgets[cycleKey];
@@ -2949,6 +2960,7 @@ function jsonOut(obj) {
     const budgetObj = getCycleBudgetData(cycleInfo.key);
     const allocs = budgetObj.allocations || {};
     const savAllocs = budgetObj.savingsAllocations || {};
+    const debtAllocs = budgetObj.debtAllocations || {};
 
     let totalBudget = 0;
     const spentByCat = {};
@@ -2966,8 +2978,17 @@ function jsonOut(obj) {
       savedByGoalCycle[g.id] = 0;
     }
 
-    let totalExpense = 0, totalIncome = 0, totalSavings = 0;
-    let uncatExpense = 0, uncatExpenseCount = 0, uncatIncomeCount = 0, uncatSavings = 0, uncatSavingsCount = 0;
+    const debts = state.debts || [];
+    let debtTargetCycle = 0;
+    const paidByDebtCycle = {};
+    for (const d of debts) {
+      const tCycle = debtAllocs[d.id] !== undefined ? Number(debtAllocs[d.id]) || 0 : Number(d.monthlyTarget) || 0;
+      debtTargetCycle += tCycle;
+      paidByDebtCycle[d.id] = 0;
+    }
+
+    let totalExpense = 0, totalIncome = 0, totalSavings = 0, totalDebtPaidCycle = 0;
+    let uncatExpense = 0, uncatExpenseCount = 0, uncatIncomeCount = 0, uncatSavings = 0, uncatSavingsCount = 0, uncatDebt = 0, uncatDebtCount = 0;
     for (const t of txs) {
       if (t.type === 'transfer') continue;
       const amt = Number(t.amount) || 0;
@@ -2978,6 +2999,10 @@ function jsonOut(obj) {
         totalSavings += amt;
         if (t.categoryId && savedByGoalCycle[t.categoryId] !== undefined) savedByGoalCycle[t.categoryId] += amt;
         else { uncatSavings += amt; uncatSavingsCount++; }
+      } else if (t.type === 'debt') {
+        totalDebtPaidCycle += amt;
+        if (t.categoryId && paidByDebtCycle[t.categoryId] !== undefined) paidByDebtCycle[t.categoryId] += amt;
+        else { uncatDebt += amt; uncatDebtCount++; }
       } else {
         totalExpense += amt;
         if (t.categoryId && spentByCat[t.categoryId] !== undefined) spentByCat[t.categoryId] += amt;
@@ -2989,12 +3014,21 @@ function jsonOut(obj) {
     const savedByGoalAllTime = {};
     let totalSavingsAllTime = 0;
     for (const g of savingsGoals) savedByGoalAllTime[g.id] = 0;
+    const paidByDebtAllTime = {};
+    let totalDebtPaidAllTime = 0;
+    for (const d of debts) paidByDebtAllTime[d.id] = 0;
     for (const t of state.transactions) {
-      if (t.type !== 'savings') continue;
       const amt = Number(t.amount) || 0;
-      totalSavingsAllTime += amt;
-      if (t.categoryId && savedByGoalAllTime[t.categoryId] !== undefined) {
-        savedByGoalAllTime[t.categoryId] += amt;
+      if (t.type === 'savings') {
+        totalSavingsAllTime += amt;
+        if (t.categoryId && savedByGoalAllTime[t.categoryId] !== undefined) {
+          savedByGoalAllTime[t.categoryId] += amt;
+        }
+      } else if (t.type === 'debt') {
+        totalDebtPaidAllTime += amt;
+        if (t.categoryId && paidByDebtAllTime[t.categoryId] !== undefined) {
+          paidByDebtAllTime[t.categoryId] += amt;
+        }
       }
     }
 
@@ -3025,6 +3059,35 @@ function jsonOut(obj) {
         pctAllTime
       };
     });
+
+    const debtRows = debts.map((d, idx) => {
+      const targetCycle = debtAllocs[d.id] !== undefined ? Number(debtAllocs[d.id]) || 0 : Number(d.monthlyTarget) || 0;
+      const actualCycle = paidByDebtCycle[d.id] || 0;
+      const pctCycle = targetCycle > 0 ? (actualCycle / targetCycle) * 100 : (actualCycle > 0 ? 100 : 0);
+      const totalAmount = Number(d.totalAmount) || 0;
+      const actualAllTime = paidByDebtAllTime[d.id] || 0;
+      const remaining = Math.max(0, totalAmount - actualAllTime);
+      const pctAllTime = totalAmount > 0 ? Math.min(100, (actualAllTime / totalAmount) * 100) : 0;
+      return {
+        ...d,
+        color: CHART_COLORS[(d.colorIdx ?? idx) % CHART_COLORS.length],
+        targetCycle,
+        actualCycle,
+        pctCycle,
+        remainingCycle: Math.max(0, targetCycle - actualCycle),
+        achievedCycle: targetCycle > 0 && actualCycle >= targetCycle,
+        totalAmount,
+        actualAllTime,
+        remaining,
+        pctAllTime
+      };
+    });
+
+    const totalDebt = debtRows.reduce((a, r) => a + r.totalAmount, 0);
+    const totalDebtRemaining = debtRows.reduce((a, r) => a + r.remaining, 0);
+    const debtCyclePct = debtTargetCycle > 0 ? (totalDebtPaidCycle / debtTargetCycle) * 100 : (totalDebtPaidCycle > 0 ? 100 : 0);
+    const debtPayoffPct = totalDebt > 0 ? Math.min(100, ((totalDebt - totalDebtRemaining) / totalDebt) * 100) : (totalDebtPaidAllTime > 0 ? 100 : 0);
+    const debtAchieved = debtTargetCycle > 0 && totalDebtPaidCycle >= debtTargetCycle;
 
     const remainingBudget = totalBudget - totalExpense;
     const budgetUsedPct = totalBudget > 0 ? (totalExpense / totalBudget) * 100 : 0;
@@ -3061,11 +3124,14 @@ function jsonOut(obj) {
     return {
       txs, budgetObj, totalBudget, totalExpense, totalIncome,
       netCashflow: totalIncome - totalExpense,
-      freeCashAfterSavings: totalIncome - totalExpense - totalSavings,
+      freeCashAfterSavings: totalIncome - totalExpense - totalSavings - totalDebtPaidCycle,
       remainingBudget, budgetUsedPct,
       totalSavings, totalSavingsAllTime, savingsTarget, savingsTargetFromGoals: goalsCycleTargetSum > 0,
       savingsRemaining, savingsExcess, savingsPct, savingsAchieved, savingsGoalRows,
       uncatSavings, uncatSavingsCount,
+      totalDebt, totalDebtPaidCycle, totalDebtPaidAllTime, totalDebtRemaining,
+      debtTargetCycle, debtCyclePct, debtPayoffPct, debtAchieved, debtRows,
+      uncatDebt, uncatDebtCount,
       uncatExpense, uncatExpenseCount, uncatIncomeCount,
       uncatTotalCount: uncatExpenseCount + uncatIncomeCount,
       daysRemaining, cycleStatus, pacePct, dailySafeSpend, categoryRows
@@ -3085,6 +3151,23 @@ function jsonOut(obj) {
           </div>
         </div>
         <span class="pace-pct tabular text-savings" ${anim ? `data-anim-pct="${pctNum}"` : ''}>${anim ? '0' : pctNum}%</span>
+      </div>
+    `;
+  }
+
+  function renderDebtBar(pct, opts = {}) {
+    const large = !!opts.large;
+    const anim = !!opts.animate;
+    const fillPct = Math.min(100, Math.max(0, Number(pct) || 0));
+    const pctNum = Math.round(Number(pct) || 0);
+    return `
+      <div class="pace-bar-row">
+        <div class="pace-track ${large ? 'pace-track-lg' : ''}" role="progressbar" aria-valuenow="${Math.round(fillPct)}" aria-valuemin="0" aria-valuemax="100">
+          <div class="pace-track-inner">
+            <div class="debt-fill" ${anim ? `data-anim-bar="${fillPct.toFixed(1)}" style="width:0%;"` : `style="width:${fillPct.toFixed(1)}%;"`}></div>
+          </div>
+        </div>
+        <span class="pace-pct tabular text-debt" ${anim ? `data-anim-pct="${pctNum}"` : ''}>${anim ? '0' : pctNum}%</span>
       </div>
     `;
   }
@@ -3177,6 +3260,10 @@ function jsonOut(obj) {
     if (tx.type === 'savings') {
       if (cat) return renderCategoryIcon(cat, 'sm');
       return `<span class="cat-icon-badge cat-icon-badge-sm tone-mint" title="Tabungan (Achievement)" aria-hidden="true">${CATEGORY_ICONS.piggy.svg}</span>`;
+    }
+    if (tx.type === 'debt') {
+      if (cat) return renderCategoryIcon(cat, 'sm');
+      return `<span class="cat-icon-badge cat-icon-badge-sm tone-amber" title="Hutang / Cicilan" aria-hidden="true">${CATEGORY_ICONS.credit.svg}</span>`;
     }
     if (cat) return renderCategoryIcon(cat, 'sm');
     return `<span class="cat-icon-badge cat-icon-badge-sm tone-honey" title="Belum dikategorikan" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span>`;
@@ -3631,7 +3718,7 @@ function jsonOut(obj) {
                   ? `<span class="badge badge-savings" style="font-size:10.5px;">Tercapai</span>`
                   : (g.targetCycle > 0 ? `<span class="text-xs muted tabular">Kurang ${formatRp(g.remainingCycle)}</span>` : '')}
               </div>
-              ${(g.targetCycle > 0 || g.actualCycle > 0) ? renderSavingsBar(g.pctCycle) : ''}
+              ${(g.targetCycle > 0 || g.actualCycle > 0) ? renderSavingsBar(g.pctCycle, { animate: animateIntro }) : ''}
               <div class="row-between text-xs muted tabular">
                 <span>Realisasi: <strong style="color:var(--text);">${formatRp(g.actualCycle)}</strong></span>
                 <span>Target siklus: <strong style="color:var(--text);">${formatRp(g.targetCycle)}</strong></span>
@@ -3704,6 +3791,81 @@ function jsonOut(obj) {
       </div>
     `;
 
+    const debtBadgeHtml = s.totalDebt > 0 && s.totalDebtRemaining === 0
+      ? `<span class="badge badge-success">Lunas</span>`
+      : (s.debtAchieved
+        ? `<span class="badge badge-debt">Cicilan Siklus Lunas</span>`
+        : (s.debtRows.length > 0 ? `<span class="badge badge-neutral">Berjalan</span>` : `<span class="badge badge-neutral">Belum Diatur</span>`));
+
+    const debtItemsHtml = s.debtRows.length ? `
+      <div class="savings-goal-list">
+        ${s.debtRows.map(d => {
+          const barPct = d.totalAmount > 0 ? d.pctAllTime : d.pctCycle;
+          return `
+            <div class="savings-goal-item">
+              <div class="row-between" style="gap:8px; align-items:center;">
+                <div class="row" style="gap:8px; min-width:0; flex:1;">
+                  ${renderCategoryIcon(d, 'sm')}
+                  <div style="min-width:0; flex:1;">
+                    <div class="font-bold text-xs budget-cat-name">${esc(d.name)}</div>
+                    <div class="text-xs muted tabular" style="font-size:11px;">Sisa hutang: <strong class="text-debt">${formatRp(d.remaining)}</strong>${d.totalAmount > 0 ? ` / ${formatRp(d.totalAmount)}` : ''}</div>
+                  </div>
+                </div>
+                ${d.achievedCycle
+                  ? `<span class="badge badge-debt" style="font-size:10.5px;">Terbayar</span>`
+                  : (d.targetCycle > 0 ? `<span class="text-xs muted tabular">Kurang ${formatRp(d.remainingCycle)}</span>` : '')}
+              </div>
+              ${(d.totalAmount > 0 || d.targetCycle > 0 || d.actualCycle > 0) ? renderDebtBar(barPct, { animate: animateIntro }) : ''}
+              <div class="row-between text-xs muted tabular">
+                <span>Realisasi siklus: <strong style="color:var(--text);">${formatRp(d.actualCycle)}</strong></span>
+                <span>Cicilan/bln: <strong style="color:var(--text);">${formatRp(d.targetCycle)}</strong></span>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    ` : '';
+
+    const debtOverviewCardHtml = (s.debtRows.length > 0 || s.totalDebtPaidCycle > 0) ? `
+      <div class="debt-card">
+        <div class="savings-card-head">
+          <div class="savings-title-group">
+            <span class="cat-icon-badge cat-icon-badge-sm tone-amber" aria-hidden="true">${CATEGORY_ICONS.credit.svg}</span>
+            <div style="min-width:0;">
+              <div class="row" style="gap:6px; flex-wrap:wrap; align-items:center;">
+                <h2 class="h2" style="font-size:15px;">Hutang &amp; Cicilan</h2>
+                ${debtBadgeHtml}
+              </div>
+              <div class="text-xs muted">Terpisah dari pengeluaran · Siklus ${esc(cycle.label)}</div>
+            </div>
+          </div>
+          <div class="row-wrap" style="gap:6px;">
+            <button type="button" id="btn-quick-add-debt" class="btn btn-primary btn-sm">+ Bayar</button>
+            <button type="button" id="btn-edit-debt-link" class="btn btn-secondary btn-sm">Kelola</button>
+          </div>
+        </div>
+
+        <div class="savings-values" style="grid-template-columns: repeat(3, 1fr);">
+          <div style="min-width:0;">
+            <div class="kpi-label">Total Hutang</div>
+            <div class="savings-hero-val tabular" style="font-size:16px;">${animRpHtml(s.totalDebt)}</div>
+          </div>
+          <div class="savings-val-col-right" style="min-width:0;">
+            <div class="kpi-label">Realisasi / Cicilan Bln</div>
+            <div class="savings-hero-val tabular text-debt" style="font-size:16px;">${animRpHtml(s.totalDebtPaidCycle)}</div>
+            <div class="text-xs muted tabular">dari ${animRpHtml(s.debtTargetCycle)}</div>
+          </div>
+          <div class="savings-val-col-right" style="min-width:0;">
+            <div class="kpi-label">Sisa Hutang</div>
+            <div class="savings-hero-val tabular" style="font-size:16px;">${animRpHtml(s.totalDebtRemaining)}</div>
+          </div>
+        </div>
+
+        ${(s.totalDebt > 0 || s.debtTargetCycle > 0 || s.totalDebtPaidCycle > 0) ? renderDebtBar(s.totalDebt > 0 ? s.debtPayoffPct : s.debtCyclePct, { large: true, animate: animateIntro }) : ''}
+        ${debtItemsHtml}
+      </div>
+    ` : '';
+
     const heroOver = s.remainingBudget < 0;
     const heroPct = s.totalBudget > 0 ? s.budgetUsedPct : (s.totalExpense > 0 ? 100 : 0);
 
@@ -3742,6 +3904,7 @@ function jsonOut(obj) {
         </div>
 
         ${savingsAchievementCardHtml}
+        ${debtOverviewCardHtml}
 
         ${insightCardHtml}
 
@@ -3946,6 +4109,42 @@ function jsonOut(obj) {
           </div>
         </div>
 
+        <!-- Hutang & Cicilan Budgeting Card -->
+        <div class="card card-pad stack-sm">
+          <div class="row-between" style="flex-wrap:wrap; gap:8px;">
+            <div>
+              <h3 class="h3">Cicilan &amp; Hutang (${s.debtRows.length})</h3>
+              <div class="text-xs muted">Masukkan cicilan bulanan saat menyusun anggaran · Realisasi siklus ${formatRp(s.totalDebtPaidCycle)} / ${formatRp(s.debtTargetCycle)}</div>
+            </div>
+            <button type="button" id="btn-budget-add-debt" class="btn btn-secondary btn-sm">+ Tambah Hutang</button>
+          </div>
+          ${s.debtRows.length ? `
+            <div class="stack-sm">
+              ${s.debtRows.map(d => {
+                const barPct = d.totalAmount > 0 ? d.pctAllTime : d.pctCycle;
+                return `
+                  <div class="budget-row-card" style="padding:12px;">
+                    <div class="row-between" style="gap:8px; flex-wrap:wrap;">
+                      <div class="row" style="gap:8px; min-width:0; flex:1;">
+                        ${renderCategoryIcon(d, 'sm')}
+                        <div style="min-width:0;">
+                          <div class="font-bold text-sm budget-cat-name">${esc(d.name)}</div>
+                          <div class="text-xs muted tabular">Sisa hutang: <strong class="text-debt">${formatRp(d.remaining)}</strong>${d.totalAmount > 0 ? ` / ${formatRp(d.totalAmount)}` : ''}</div>
+                        </div>
+                      </div>
+                      <div class="input-prefix-wrap" style="width:160px;">
+                        <span class="input-prefix">Rp</span>
+                        <input type="text" inputmode="numeric" class="input input-sm input-with-prefix tabular budget-debt-input" data-debt-id="${esc(d.id)}" value="${d.targetCycle ? Number(d.targetCycle).toLocaleString('id-ID') : ''}" placeholder="Cicilan/bln" />
+                      </div>
+                    </div>
+                    ${(d.totalAmount > 0 || d.targetCycle > 0 || d.actualCycle > 0) ? renderDebtBar(barPct, { animate: !introBudgetBarsDone }) : ''}
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          ` : `<div class="text-xs muted">Belum ada cicilan/hutang tercatat. Klik <strong>+ Tambah Hutang</strong> bila ada cicilan yang perlu dianggarkan.</div>`}
+        </div>
+
         <!-- Inline Create Your Own Category Form -->
         <div class="card card-pad stack-sm">
           <div>
@@ -4034,7 +4233,7 @@ function jsonOut(obj) {
               </button>
             </div>
           </div>
-          ${(g.targetCycle > 0 || g.actualCycle > 0) ? renderSavingsBar(g.pctCycle) : ''}
+          ${(g.targetCycle > 0 || g.actualCycle > 0) ? renderSavingsBar(g.pctCycle, { animate: !introSavingsBarsDone }) : ''}
           <div class="budget-cat-foot">
             <div class="row-wrap text-xs muted tabular" style="gap:6px;">
               <span>Realisasi siklus: <strong class="text-savings">${formatRp(g.actualCycle)}</strong></span>
@@ -4102,7 +4301,7 @@ function jsonOut(obj) {
             </div>
           </div>
 
-          ${(s.savingsTarget > 0 || s.totalSavings > 0) ? renderSavingsBar(s.savingsPct, { large: true }) : ''}
+          ${(s.savingsTarget > 0 || s.totalSavings > 0) ? renderSavingsBar(s.savingsPct, { large: true, animate: !introSavingsBarsDone }) : ''}
 
           <div class="row-between text-xs muted tabular" style="gap:8px; flex-wrap:wrap;">
             <span id="sav-tab-status-note">
@@ -4183,6 +4382,74 @@ function jsonOut(obj) {
           <h3 class="h3">Riwayat Setoran Siklus Ini (${savingsTxs.length})</h3>
           <div>${savingsTxHtml}</div>
         </div>
+
+        <!-- Hutang & Cicilan Section -->
+        <div class="debt-card">
+          <div class="savings-card-head">
+            <div class="savings-title-group">
+              <span class="cat-icon-badge cat-icon-badge-sm tone-amber" aria-hidden="true">${CATEGORY_ICONS.credit.svg}</span>
+              <div style="min-width:0;">
+                <div class="row" style="gap:6px; flex-wrap:wrap; align-items:center;">
+                  <h2 class="h2" style="font-size:16px;">Hutang &amp; Cicilan</h2>
+                  ${s.totalDebt > 0 && s.totalDebtRemaining === 0 ? `<span class="badge badge-success">Lunas</span>` : (s.debtAchieved ? `<span class="badge badge-debt">Cicilan Siklus Lunas</span>` : `<span class="badge badge-neutral">${s.debtRows.length} Pos</span>`)}
+                </div>
+                <div class="text-xs muted">Terpisah dari pengeluaran · ${esc(cycle.label)}</div>
+              </div>
+            </div>
+            <div class="row-wrap" style="gap:6px;">
+              <button type="button" id="btn-savings-quick-debt" class="btn btn-primary btn-sm">+ Bayar Cicilan</button>
+              <button type="button" id="btn-savings-add-debt" class="btn btn-secondary btn-sm">+ Tambah Hutang</button>
+            </div>
+          </div>
+
+          <div class="savings-values" style="grid-template-columns: repeat(3, 1fr);">
+            <div style="min-width:0;">
+              <div class="kpi-label">Total Hutang</div>
+              <div class="savings-hero-val tabular" style="font-size:16px;">${formatRp(s.totalDebt)}</div>
+            </div>
+            <div class="savings-val-col-right" style="min-width:0;">
+              <div class="kpi-label">Cicilan / Realisasi</div>
+              <div class="savings-hero-val tabular text-debt" style="font-size:16px;">${formatRp(s.totalDebtPaidCycle)}</div>
+              <div class="text-xs muted tabular">dari ${formatRp(s.debtTargetCycle)}</div>
+            </div>
+            <div class="savings-val-col-right" style="min-width:0;">
+              <div class="kpi-label">Sisa Hutang</div>
+              <div class="savings-hero-val tabular" style="font-size:16px;">${formatRp(s.totalDebtRemaining)}</div>
+            </div>
+          </div>
+
+          ${(s.totalDebt > 0 || s.debtTargetCycle > 0 || s.totalDebtPaidCycle > 0) ? renderDebtBar(s.totalDebt > 0 ? s.debtPayoffPct : s.debtCyclePct, { large: true, animate: !introSavingsBarsDone }) : ''}
+
+          ${s.debtRows.length ? `
+            <div class="savings-goal-list">
+              ${s.debtRows.map(d => {
+                const barPct = d.totalAmount > 0 ? d.pctAllTime : d.pctCycle;
+                return `
+                  <div class="budget-row-card" style="padding:12px;">
+                    <div class="budget-cat-head">
+                      <div class="row" style="gap:10px; min-width:0; flex:1;">
+                        ${renderCategoryIcon(d, 'sm')}
+                        <div style="min-width:0; flex:1;">
+                          <div class="font-bold text-sm budget-cat-name">${esc(d.name)}</div>
+                          <div class="text-xs muted tabular">Sisa: <strong class="text-debt">${formatRp(d.remaining)}</strong>${d.totalAmount > 0 ? ` / ${formatRp(d.totalAmount)}` : ''} · Realisasi siklus: <strong>${formatRp(d.actualCycle)}</strong></div>
+                        </div>
+                      </div>
+                      <div class="row" style="gap:2px; flex-shrink:0;">
+                        <button class="btn btn-ghost btn-icon edit-debt-btn" data-debt-id="${esc(d.id)}" title="Edit hutang">
+                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
+                        </button>
+                        <button class="btn btn-danger-ghost btn-icon delete-debt-btn" data-debt-id="${esc(d.id)}" title="Hapus hutang">
+                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path></svg>
+                        </button>
+                      </div>
+                    </div>
+                    ${(d.totalAmount > 0 || d.targetCycle > 0 || d.actualCycle > 0) ? renderDebtBar(barPct, { animate: !introSavingsBarsDone }) : ''}
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          ` : `<div class="text-xs muted">Belum ada daftar hutang / cicilan. Klik <strong>+ Tambah Hutang</strong> untuk mulai melacak.</div>`}
+        </div>
       </div>
     `;
   }
@@ -4237,6 +4504,9 @@ function jsonOut(obj) {
       <optgroup label="Pos Tabungan (Achievement)">
         ${(state.savingsGoals || []).map(c => `<option value="${esc(c.id)}" ${txFilters.category === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
       </optgroup>
+      <optgroup label="Hutang &amp; Cicilan">
+        ${(state.debts || []).map(c => `<option value="${esc(c.id)}" ${txFilters.category === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+      </optgroup>
       <optgroup label="Kategori Pemasukan">
         ${state.incomeCategories.map(c => `<option value="${esc(c.id)}" ${txFilters.category === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
       </optgroup>
@@ -4285,10 +4555,10 @@ function jsonOut(obj) {
         }
         const cats = getCategoryListForType(t.type);
         const cat = getCategoryById(t.categoryId, t.type);
-        const needsCat = !t.categoryId && t.type !== 'savings';
-        const amtCls = t.type === 'income' ? 'text-success' : (t.type === 'savings' ? 'text-savings' : '');
+        const needsCat = !t.categoryId && t.type !== 'savings' && t.type !== 'debt';
+        const amtCls = t.type === 'income' ? 'text-success' : (t.type === 'savings' ? 'text-savings' : (t.type === 'debt' ? 'text-debt' : ''));
         const amtPrefix = t.type === 'income' ? '+' : (t.type === 'savings' ? '↗ ' : '-');
-        const placeholderOpt = t.type === 'savings' ? '-- Pos Tabungan (Umum) --' : '-- Pilih Kategori --';
+        const placeholderOpt = t.type === 'savings' ? '-- Pos Tabungan (Umum) --' : (t.type === 'debt' ? '-- Cicilan (Umum) --' : '-- Pilih Kategori --');
         return `
           <div class="tx-row" data-tx-row="${esc(t.id)}">
             <div class="tx-row-top">
@@ -4841,7 +5111,7 @@ function jsonOut(obj) {
         openModal(`
           <div class="stack-sm">
             <div class="row-between">
-              <h3 class="h2">${existing ? 'Edit Transaksi' : (initType === 'savings' ? 'Setor Tabungan' : 'Catat Transaksi')}</h3>
+              <h3 class="h2">${existing ? 'Edit Transaksi' : (initType === 'savings' ? 'Setor Tabungan' : (initType === 'debt' ? 'Bayar Cicilan / Hutang' : 'Catat Transaksi'))}</h3>
               <button type="button" id="modal-close-x" class="btn btn-ghost btn-icon">✕</button>
             </div>
             ${modeSwitcher}
@@ -4858,6 +5128,10 @@ function jsonOut(obj) {
                 <label class="type-option">
                   <input type="radio" name="txType" value="savings" ${initType === 'savings' ? 'checked' : ''} />
                   <div class="type-option-box">Tabungan</div>
+                </label>
+                <label class="type-option">
+                  <input type="radio" name="txType" value="debt" ${initType === 'debt' ? 'checked' : ''} />
+                  <div class="type-option-box">Cicilan</div>
                 </label>
                 <label class="type-option">
                   <input type="radio" name="txType" value="transfer" ${initType === 'transfer' ? 'checked' : ''} />
@@ -4939,15 +5213,15 @@ function jsonOut(obj) {
             return;
           }
           const list = getCategoryListForType(type);
-          const placeholder = type === 'savings' ? '-- Pos Tabungan (Umum) --' : '-- Belum Dikategorikan --';
-          if (catLabel) catLabel.textContent = type === 'savings' ? 'Pos / Tujuan Tabungan' : 'Kategori Anggaran';
-          if (descInput) descInput.placeholder = type === 'savings' ? 'Misal: Setor dana darurat, Nabung Bibit...' : 'Misal: Makan siang, Bayar kos, Gaji...';
+          const placeholder = type === 'savings' ? '-- Pos Tabungan (Umum) --' : (type === 'debt' ? '-- Cicilan (Umum) --' : '-- Belum Dikategorikan --');
+          if (catLabel) catLabel.textContent = type === 'savings' ? 'Pos / Tujuan Tabungan' : (type === 'debt' ? 'Pos Hutang / Cicilan' : 'Kategori Anggaran');
+          if (descInput) descInput.placeholder = type === 'savings' ? 'Misal: Setor dana darurat, Nabung Bibit...' : (type === 'debt' ? 'Misal: Bayar cicilan motor, Angsuran KPR...' : 'Misal: Makan siang, Bayar kos, Gaji...');
           catSelect.innerHTML = `<option value="">${placeholder}</option>` +
             list.map(c => `<option value="${esc(c.id)}" ${selectedId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
         }
         const defaultSelectedCat = existing
           ? existing.categoryId
-          : (initType === 'expense' ? state.expenseCategories[0]?.id : (initType === 'income' ? state.incomeCategories[0]?.id : (state.savingsGoals[0]?.id || '')));
+          : (initType === 'expense' ? state.expenseCategories[0]?.id : (initType === 'income' ? state.incomeCategories[0]?.id : (initType === 'debt' ? (state.debts?.[0]?.id || '') : (state.savingsGoals[0]?.id || ''))));
         populateCats(initType, defaultSelectedCat);
 
         document.querySelectorAll('input[name="txType"]').forEach(r => {
@@ -5435,6 +5709,93 @@ function jsonOut(obj) {
     });
   }
 
+  function openDebtModal(debtId = null) {
+    const existing = debtId ? (state.debts || []).find(d => d.id === debtId) : null;
+    openModal(`
+      <div class="stack-sm">
+        <div class="row-between">
+          <h3 class="h2">${existing ? 'Edit Hutang / Cicilan' : 'Tambah Hutang / Cicilan'}</h3>
+          <button type="button" id="modal-close-x" class="btn btn-ghost btn-icon">✕</button>
+        </div>
+        <form id="form-debt-item" class="stack-sm">
+          <div class="stack-xs">
+            <label class="text-xs muted font-bold">Nama Hutang / Cicilan</label>
+            <input id="debt-name" type="text" required class="input" value="${esc(existing?.name || '')}" placeholder="cth: Cicilan Motor / KPR / Paylater" />
+          </div>
+          <div class="grid-2">
+            <div class="stack-xs">
+              <label class="text-xs muted font-bold">Total Hutang (Rp)</label>
+              <div class="input-prefix-wrap">
+                <span class="input-prefix">Rp</span>
+                <input id="debt-total" type="text" inputmode="numeric" class="input input-with-prefix tabular" value="${existing?.totalAmount ? Number(existing.totalAmount).toLocaleString('id-ID') : ''}" placeholder="0" />
+              </div>
+            </div>
+            <div class="stack-xs">
+              <label class="text-xs muted font-bold">Cicilan / Bulan (Rp)</label>
+              <div class="input-prefix-wrap">
+                <span class="input-prefix">Rp</span>
+                <input id="debt-monthly" type="text" inputmode="numeric" class="input input-with-prefix tabular" value="${existing?.monthlyTarget ? Number(existing.monthlyTarget).toLocaleString('id-ID') : ''}" placeholder="0" />
+              </div>
+            </div>
+          </div>
+          <div class="stack-xs">
+            <label class="text-xs muted font-bold">Simbol</label>
+            ${renderIconPicker(existing?.icon || 'credit', 'debt-icon')}
+          </div>
+          <div class="stack-xs">
+            <label class="text-xs muted font-bold">Kata Kunci Saran Otomatis (pisahkan koma)</label>
+            <input id="debt-kw" type="text" class="input input-sm" value="${esc((existing?.keywords || []).join(', '))}" placeholder="cicilan, angsuran, kpr, paylater" />
+          </div>
+          <div class="row" style="justify-content:flex-end; padding-top:6px;">
+            <button type="button" id="modal-cancel" class="btn btn-secondary">Batal</button>
+            <button type="submit" class="btn btn-primary">Simpan</button>
+          </div>
+        </form>
+      </div>
+    `);
+    wireIconPicker(document.getElementById('modal-panel'), 'debt-icon');
+    const totalInp = document.getElementById('debt-total');
+    const monthlyInp = document.getElementById('debt-monthly');
+    [totalInp, monthlyInp].forEach(inp => inp?.addEventListener('input', () => {
+      const digits = inp.value.replace(/[^0-9]/g, '');
+      inp.value = digits ? Number(digits).toLocaleString('id-ID') : '';
+    }));
+    document.getElementById('modal-close-x').addEventListener('click', closeModal);
+    document.getElementById('modal-cancel').addEventListener('click', closeModal);
+    document.getElementById('form-debt-item').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = document.getElementById('debt-name').value.trim();
+      const totalAmount = Number(totalInp.value.replace(/[^0-9]/g, '')) || 0;
+      const monthlyTarget = Number(monthlyInp.value.replace(/[^0-9]/g, '')) || 0;
+      const icon = document.getElementById('debt-icon')?.value || 'credit';
+      const keywords = document.getElementById('debt-kw').value.split(',').map(s => s.trim()).filter(Boolean);
+      if (!name) return;
+      if (existing) {
+        existing.name = name;
+        existing.totalAmount = totalAmount;
+        existing.monthlyTarget = monthlyTarget;
+        existing.icon = icon;
+        existing.keywords = keywords;
+        showToast('Hutang / cicilan diperbarui.');
+      } else {
+        if (!Array.isArray(state.debts)) state.debts = [];
+        state.debts.push({
+          id: uid('debt'),
+          name,
+          totalAmount,
+          monthlyTarget,
+          icon,
+          colorIdx: state.debts.length % CHART_COLORS.length,
+          keywords
+        });
+        showToast('Hutang / cicilan ditambahkan.');
+      }
+      saveState();
+      closeModal();
+      renderAll();
+    });
+  }
+
   function openPaydayOverrideModal(year, month) {
     const key = `${year}-${pad2(month)}`;
     const pd = getPaydayForMonth(year, month);
@@ -5552,6 +5913,12 @@ function jsonOut(obj) {
         renderAll();
         window.scrollTo({ top: 0, behavior: 'smooth' });
       });
+      document.getElementById('btn-quick-add-debt')?.addEventListener('click', () => openTransactionModal(null, 'manual', 'debt'));
+      document.getElementById('btn-edit-debt-link')?.addEventListener('click', () => {
+        currentTab = 'savings';
+        renderAll();
+        document.querySelector('.debt-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
       document.getElementById('btn-see-all-tx')?.addEventListener('click', () => { txFilters = { search: '', type: 'all', category: 'all' }; currentTab = 'transactions'; renderAll(); });
       document.getElementById('btn-quick-import-mybca')?.addEventListener('click', () => { currentTab = 'mybca'; renderAll(); });
       document.querySelectorAll('.chart-mode-btn').forEach(btn => {
@@ -5567,10 +5934,12 @@ function jsonOut(obj) {
     if (currentTab === 'budget') {
       const incomeEl = document.getElementById('input-income-target');
       const catInputs = Array.from(document.querySelectorAll('.budget-cat-input'));
+      const debtInputs = Array.from(document.querySelectorAll('.budget-debt-input'));
       const quickBudgetEl = document.getElementById('quick-cat-budget');
       const statusBadge = document.getElementById('budget-autosave-status');
       let autoSaveTimer = null;
 
+      document.getElementById('btn-budget-add-debt')?.addEventListener('click', () => openDebtModal(null));
       document.getElementById('btn-go-savings-tab')?.addEventListener('click', () => {
         currentTab = 'savings';
         renderAll();
@@ -5632,11 +6001,13 @@ function jsonOut(obj) {
         targetObj.incomeTarget = Number(incomeEl.value.replace(/[^0-9]/g, '')) || 0;
         targetObj.allocations = targetObj.allocations || {};
         catInputs.forEach(inp => { targetObj.allocations[inp.dataset.catId] = Number(inp.value.replace(/[^0-9]/g, '')) || 0; });
+        targetObj.debtAllocations = targetObj.debtAllocations || {};
+        debtInputs.forEach(inp => { targetObj.debtAllocations[inp.dataset.debtId] = Number(inp.value.replace(/[^0-9]/g, '')) || 0; });
         saveState();
         setSavedStatus('Tersimpan otomatis', false);
       }
 
-      [incomeEl, ...catInputs].filter(Boolean).forEach(inp => {
+      [incomeEl, ...catInputs, ...debtInputs].filter(Boolean).forEach(inp => {
         inp.addEventListener('input', () => {
           const digits = inp.value.replace(/[^0-9]/g, '');
           inp.value = digits ? Number(digits).toLocaleString('id-ID') : '';
@@ -5803,6 +6174,23 @@ function jsonOut(obj) {
       });
 
       document.getElementById('btn-savings-quick-deposit')?.addEventListener('click', () => openTransactionModal(null, 'manual', 'savings'));
+      document.getElementById('btn-savings-quick-debt')?.addEventListener('click', () => openTransactionModal(null, 'manual', 'debt'));
+      document.getElementById('btn-savings-add-debt')?.addEventListener('click', () => openDebtModal(null));
+      document.querySelectorAll('.edit-debt-btn').forEach(btn => {
+        btn.addEventListener('click', () => openDebtModal(btn.dataset.debtId));
+      });
+      document.querySelectorAll('.delete-debt-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.debtId;
+          const d = (state.debts || []).find(x => x.id === id);
+          if (!d) return;
+          if (!confirm(`Hapus hutang "${d.name}"? Riwayat transaksi pembayaran tetap tersimpan.`)) return;
+          state.debts = (state.debts || []).filter(x => x.id !== id);
+          saveState();
+          showToast('Hutang / cicilan dihapus.');
+          renderAll();
+        });
+      });
 
       document.getElementById('form-quick-add-savings')?.addEventListener('submit', (e) => {
         e.preventDefault();
@@ -6228,6 +6616,7 @@ function jsonOut(obj) {
 
   let introOverviewDone = false;
   let introBudgetBarsDone = false;
+  let introSavingsBarsDone = false;
   let introDonutDone = false;
   let introBudgetCompareDone = false;
   let introObserver = null;
@@ -6299,7 +6688,7 @@ function jsonOut(obj) {
 
     const blocks = new Set();
     targets.forEach(el => {
-      const block = el.closest('.budget-hero-card, .savings-card, .budget-cat-card, .surface-subtle, .card') || el;
+      const block = el.closest('.budget-hero-card, .savings-card, .debt-card, .budget-cat-card, .surface-subtle, .card') || el;
       blocks.add(block);
     });
 
@@ -6328,6 +6717,7 @@ function jsonOut(obj) {
     const main = document.getElementById('tab-content');
     const animateOverview = !introOverviewDone && currentTab === 'overview';
     const animateBudget = !introBudgetBarsDone && currentTab === 'budget';
+    const animateSavings = !introSavingsBarsDone && currentTab === 'savings';
     const animateDonut = !introDonutDone && currentTab === 'overview' && overviewChartMode === 'donut';
     const animateBudgetCmp = !introBudgetCompareDone && currentTab === 'overview' && overviewChartMode === 'budget';
     if (currentTab === 'overview') main.innerHTML = renderOverviewTab(cycle, summary);
@@ -6346,6 +6736,9 @@ function jsonOut(obj) {
       runIntroAnimation(950);
     } else if (animateBudget) {
       introBudgetBarsDone = true;
+      runIntroAnimation(950);
+    } else if (animateSavings) {
+      introSavingsBarsDone = true;
       runIntroAnimation(950);
     }
   }
@@ -6475,10 +6868,10 @@ function jsonOut(obj) {
 
     const cat = getCategoryById(effCatId, effType);
     const catList = getCategoryListForType(effType);
-    const catIconDef = (effType === 'expense' || effType === 'savings') && cat ? getCategoryIconDef(cat) : null;
-    const catTone = effType === 'income' || effType === 'savings' ? 'tone-mint' : (catIconDef ? catIconDef.tone : 'tone-honey');
-    const catIconSvg = catIconDef ? catIconDef.svg : (effType === 'savings' ? CATEGORY_ICONS.piggy.svg : CATEGORY_ICONS.tag.svg);
-    const typeTone = effType === 'income' || effType === 'savings' ? 'tone-mint' : 'tone-rose';
+    const catIconDef = (effType === 'expense' || effType === 'savings' || effType === 'debt') && cat ? getCategoryIconDef(cat) : null;
+    const catTone = effType === 'income' || effType === 'savings' ? 'tone-mint' : (effType === 'debt' ? 'tone-amber' : (catIconDef ? catIconDef.tone : 'tone-honey'));
+    const catIconSvg = catIconDef ? catIconDef.svg : (effType === 'savings' ? CATEGORY_ICONS.piggy.svg : (effType === 'debt' ? CATEGORY_ICONS.credit.svg : CATEGORY_ICONS.tag.svg));
+    const typeTone = effType === 'income' || effType === 'savings' ? 'tone-mint' : (effType === 'debt' ? 'tone-amber' : 'tone-rose');
     const amtText = effType === 'income' ? `+${formatRp(first.amount)}` : (effType === 'savings' ? `↗ ${formatRp(first.amount)}` : `−${formatRp(first.amount)}`);
     const extraPill = parsed.items.length > 1
       ? `<span class="chat-pv-pill tone-slate" style="cursor:default;">+${parsed.items.length - 1} item</span>`
@@ -6487,11 +6880,11 @@ function jsonOut(obj) {
     const pickerHtml = chatPickerOpen === 'cat' ? `
       <div class="chat-pv-picker" role="listbox" aria-label="Pilih kategori">
         ${catList.map(c => {
-          const ic = (effType === 'expense' || effType === 'savings') ? getCategoryIconDef(c).svg : '';
+          const ic = (effType === 'expense' || effType === 'savings' || effType === 'debt') ? getCategoryIconDef(c).svg : '';
           const active = c.id === effCatId ? 'active' : '';
           return `<button type="button" class="chat-pv-pick-opt ${active}" data-pv-pick-cat="${esc(c.id)}">${ic}<span>${esc(c.name)}</span></button>`;
         }).join('')}
-        <button type="button" class="chat-pv-pick-opt ${!effCatId ? 'active' : ''}" data-pv-pick-cat=""><span>${effType === 'savings' ? 'Tabungan umum' : 'Tanpa kategori'}</span></button>
+        <button type="button" class="chat-pv-pick-opt ${!effCatId ? 'active' : ''}" data-pv-pick-cat=""><span>${effType === 'savings' ? 'Tabungan umum' : (effType === 'debt' ? 'Cicilan umum' : 'Tanpa kategori')}</span></button>
       </div>
     ` : '';
 
@@ -6499,11 +6892,11 @@ function jsonOut(obj) {
     box.innerHTML = `
       ${pickerHtml}
       <div class="chat-pv-row">
-        <button type="button" class="chat-pv-pill tabular ${typeTone}" data-pv-action="toggle-type" title="Tap untuk ubah Keluar / Masuk / Tabungan / Transfer">
+        <button type="button" class="chat-pv-pill tabular ${typeTone}" data-pv-action="toggle-type" title="Tap untuk ubah Keluar / Masuk / Tabungan / Cicilan / Transfer">
           <span>${esc(amtText)}</span>${CHAT_CHEV_SVG}
         </button>
-        <button type="button" class="chat-pv-pill ${catTone}" data-pv-action="toggle-cat" title="Tap untuk ganti kategori / pos tabungan">
-          ${catIconSvg}<span>${esc(cat ? cat.name : (effType === 'savings' ? 'Pos tabungan' : 'Pilih kategori'))}</span>${CHAT_CHEV_SVG}
+        <button type="button" class="chat-pv-pill ${catTone}" data-pv-action="toggle-cat" title="Tap untuk ganti kategori / pos">
+          ${catIconSvg}<span>${esc(cat ? cat.name : (effType === 'savings' ? 'Pos tabungan' : (effType === 'debt' ? 'Pos cicilan' : 'Pilih kategori')))}</span>${CHAT_CHEV_SVG}
         </button>
         <span class="chat-pv-pill tone-slate" style="cursor:default;" title="Dompet / Rekening">${esc(getWalletName(first.walletId))}</span>
         <button type="button" class="chat-pv-pill tone-slate" data-pv-action="toggle-date" title="Tap untuk ubah Hari ini / Kemarin">
@@ -6631,13 +7024,22 @@ function jsonOut(obj) {
       inp.setAttribute('placeholder', 'Tambah transaksi...');
       return;
     }
-    const phrases = [
-      'Tambah transaksi',
+    const samplePool = [
       'gajian 10juta',
-      'beli kopi 50rb',
-      'kemarin bensin 50k',
+      'beli kopi 50rb dari gopay',
+      'makan siang 35rb dari dompet',
+      'bayar listrik 200rb dari rekening utama',
+      'pindah 200rb dari rekening utama ke gopay',
+      'nabung 500rb dari rekening utama',
+      'bayar cicilan 500rb dari rekening utama',
+      'kemarin bensin 50k dari dompet',
       'sisa budget'
     ];
+    for (let i = samplePool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [samplePool[i], samplePool[j]] = [samplePool[j], samplePool[i]];
+    }
+    const phrases = ['Tambah transaksi', ...samplePool];
     let pIdx = 0;
     let cIdx = 0;
     let deleting = false;
