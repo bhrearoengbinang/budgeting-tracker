@@ -2407,6 +2407,7 @@ function jsonOut(obj) {
       if (score > bestScore) { bestScore = score; bestCat = cat.id; }
     }
     if (bestCat && bestScore >= 2) return bestCat;
+    if (type === 'debt' && list.length === 1) return list[0].id;
 
     // 3. Synonym fallback mapped strictly to user's existing categories (best-score match)
     if (type === 'expense') {
@@ -3016,6 +3017,7 @@ function jsonOut(obj) {
     for (const g of savingsGoals) savedByGoalAllTime[g.id] = 0;
     const paidByDebtAllTime = {};
     let totalDebtPaidAllTime = 0;
+    let uncatDebtAllTime = 0;
     for (const d of debts) paidByDebtAllTime[d.id] = 0;
     for (const t of state.transactions) {
       const amt = Number(t.amount) || 0;
@@ -3028,8 +3030,14 @@ function jsonOut(obj) {
         totalDebtPaidAllTime += amt;
         if (t.categoryId && paidByDebtAllTime[t.categoryId] !== undefined) {
           paidByDebtAllTime[t.categoryId] += amt;
+        } else {
+          uncatDebtAllTime += amt;
         }
       }
+    }
+    if (debts.length === 1) {
+      if (uncatDebt > 0) paidByDebtCycle[debts[0].id] = (paidByDebtCycle[debts[0].id] || 0) + uncatDebt;
+      if (uncatDebtAllTime > 0) paidByDebtAllTime[debts[0].id] = (paidByDebtAllTime[debts[0].id] || 0) + uncatDebtAllTime;
     }
 
     // If per-goal targets are configured in this cycle, use their sum; otherwise fallback to cycle global savingsTarget
@@ -3067,26 +3075,34 @@ function jsonOut(obj) {
       const totalAmount = Number(d.totalAmount) || 0;
       const actualAllTime = paidByDebtAllTime[d.id] || 0;
       const remaining = Math.max(0, totalAmount - actualAllTime);
+      const remainingCycle = Math.max(0, targetCycle - actualCycle);
       const pctAllTime = totalAmount > 0 ? Math.min(100, (actualAllTime / totalAmount) * 100) : 0;
+      const remAllTimePct = totalAmount > 0 ? Math.max(0, Math.min(100, (remaining / totalAmount) * 100)) : 0;
+      const remCyclePct = targetCycle > 0 ? Math.max(0, Math.min(100, (remainingCycle / targetCycle) * 100)) : 0;
       return {
         ...d,
         color: CHART_COLORS[(d.colorIdx ?? idx) % CHART_COLORS.length],
         targetCycle,
         actualCycle,
         pctCycle,
-        remainingCycle: Math.max(0, targetCycle - actualCycle),
+        remainingCycle,
         achievedCycle: targetCycle > 0 && actualCycle >= targetCycle,
         totalAmount,
         actualAllTime,
         remaining,
-        pctAllTime
+        pctAllTime,
+        remAllTimePct,
+        remCyclePct
       };
     });
 
     const totalDebt = debtRows.reduce((a, r) => a + r.totalAmount, 0);
-    const totalDebtRemaining = debtRows.reduce((a, r) => a + r.remaining, 0);
+    const totalDebtRemaining = totalDebt > 0 ? Math.max(0, totalDebt - totalDebtPaidAllTime) : 0;
     const debtCyclePct = debtTargetCycle > 0 ? (totalDebtPaidCycle / debtTargetCycle) * 100 : (totalDebtPaidCycle > 0 ? 100 : 0);
     const debtPayoffPct = totalDebt > 0 ? Math.min(100, ((totalDebt - totalDebtRemaining) / totalDebt) * 100) : (totalDebtPaidAllTime > 0 ? 100 : 0);
+    const debtRemainingPct = totalDebt > 0
+      ? Math.max(0, Math.min(100, (totalDebtRemaining / totalDebt) * 100))
+      : (debtTargetCycle > 0 ? Math.max(0, Math.min(100, ((debtTargetCycle - totalDebtPaidCycle) / debtTargetCycle) * 100)) : 0);
     const debtAchieved = debtTargetCycle > 0 && totalDebtPaidCycle >= debtTargetCycle;
 
     const remainingBudget = totalBudget - totalExpense;
@@ -3130,7 +3146,7 @@ function jsonOut(obj) {
       savingsRemaining, savingsExcess, savingsPct, savingsAchieved, savingsGoalRows,
       uncatSavings, uncatSavingsCount,
       totalDebt, totalDebtPaidCycle, totalDebtPaidAllTime, totalDebtRemaining,
-      debtTargetCycle, debtCyclePct, debtPayoffPct, debtAchieved, debtRows,
+      debtTargetCycle, debtCyclePct, debtPayoffPct, debtRemainingPct, debtAchieved, debtRows,
       uncatDebt, uncatDebtCount,
       uncatExpense, uncatExpenseCount, uncatIncomeCount,
       uncatTotalCount: uncatExpenseCount + uncatIncomeCount,
@@ -3263,7 +3279,7 @@ function jsonOut(obj) {
     }
     if (tx.type === 'debt') {
       if (cat) return renderCategoryIcon(cat, 'sm');
-      return `<span class="cat-icon-badge cat-icon-badge-sm tone-amber" title="Hutang / Cicilan" aria-hidden="true">${CATEGORY_ICONS.credit.svg}</span>`;
+      return `<span class="cat-icon-badge cat-icon-badge-sm tone-rose" title="Hutang / Cicilan" aria-hidden="true">${CATEGORY_ICONS.credit.svg}</span>`;
     }
     if (cat) return renderCategoryIcon(cat, 'sm');
     return `<span class="cat-icon-badge cat-icon-badge-sm tone-honey" title="Belum dikategorikan" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span>`;
@@ -3816,7 +3832,7 @@ function jsonOut(obj) {
     })() : (s.debtRows.length > 1 ? `
       <div class="debt-list-grid">
         ${s.debtRows.map(d => {
-          const barPct = d.totalAmount > 0 ? d.pctAllTime : d.pctCycle;
+          const barPct = d.totalAmount > 0 ? d.remAllTimePct : d.remCyclePct;
           return `
             <div class="savings-goal-item">
               <div class="row-between" style="gap:8px; align-items:center;">
@@ -3847,13 +3863,13 @@ function jsonOut(obj) {
       <div class="debt-card">
         <div class="savings-card-head">
           <div class="savings-title-group">
-            <span class="cat-icon-badge cat-icon-badge-sm tone-amber" aria-hidden="true">${CATEGORY_ICONS.credit.svg}</span>
+            <span class="cat-icon-badge cat-icon-badge-sm tone-rose" aria-hidden="true">${CATEGORY_ICONS.credit.svg}</span>
             <div style="min-width:0;">
               <div class="row" style="gap:6px; flex-wrap:wrap; align-items:center;">
                 <h2 class="h2" style="font-size:15px;">Hutang &amp; Cicilan</h2>
                 ${debtBadgeHtml}
               </div>
-              <div class="text-xs muted">Terpisah dari pengeluaran · Siklus ${esc(cycle.label)}</div>
+              <div class="text-xs muted">Terpisah dari pengeluaran · ${esc(cycle.label)}</div>
             </div>
           </div>
           <div class="row-wrap" style="gap:6px;">
@@ -3878,7 +3894,7 @@ function jsonOut(obj) {
           </div>
         </div>
 
-        ${(s.totalDebt > 0 || s.debtTargetCycle > 0 || s.totalDebtPaidCycle > 0) ? renderDebtBar(s.totalDebt > 0 ? s.debtPayoffPct : s.debtCyclePct, { large: true, animate: animateIntro }) : ''}
+        ${(s.totalDebt > 0 || s.debtTargetCycle > 0 || s.totalDebtPaidCycle > 0) ? renderDebtBar(s.debtRemainingPct, { large: true, animate: animateIntro }) : ''}
 
         <div class="row-between text-xs muted tabular" style="gap:8px; flex-wrap:wrap;">
           <span>${s.debtTargetCycle > 0 ? (s.debtAchieved ? 'Cicilan siklus ini sudah lunas.' : `Sisa cicilan siklus ini: <strong style="color:var(--text);">${formatRp(debtCycleRem)}</strong>`) : 'Atur nominal cicilan bulanan di tab Hutang / Cicilan.'}</span>
@@ -4144,7 +4160,7 @@ function jsonOut(obj) {
           ${s.debtRows.length ? `
             <div class="stack-sm">
               ${s.debtRows.map(d => {
-                const barPct = d.totalAmount > 0 ? d.pctAllTime : d.pctCycle;
+                const barPct = d.totalAmount > 0 ? d.remAllTimePct : d.remCyclePct;
                 return `
                   <div class="budget-row-card" style="padding:12px;">
                     <div class="row-between" style="gap:8px; flex-wrap:wrap;">
@@ -4421,8 +4437,8 @@ function jsonOut(obj) {
         : `<span class="badge badge-neutral">${s.debtRows.length} Pos</span>`);
 
     const debtRowsHtml = s.debtRows.length ? s.debtRows.map(d => {
-      const barPct = d.totalAmount > 0 ? d.pctAllTime : d.pctCycle;
-      const pctLabel = d.totalAmount > 0 ? `${Math.round(d.pctAllTime)}% lunas` : `${Math.round(d.pctCycle)}% siklus`;
+      const barPct = d.totalAmount > 0 ? d.remAllTimePct : d.remCyclePct;
+      const pctLabel = d.totalAmount > 0 ? `${Math.round(d.remAllTimePct)}% tersisa` : `${Math.round(d.remCyclePct)}% sisa siklus`;
       return `
         <div class="budget-row-card" style="padding:14px;">
           <div class="budget-cat-head">
@@ -4491,7 +4507,7 @@ function jsonOut(obj) {
         <div class="debt-card">
           <div class="savings-card-head">
             <div class="savings-title-group">
-              <span class="cat-icon-badge cat-icon-badge-sm tone-amber" aria-hidden="true">${CATEGORY_ICONS.credit.svg}</span>
+              <span class="cat-icon-badge cat-icon-badge-sm tone-rose" aria-hidden="true">${CATEGORY_ICONS.credit.svg}</span>
               <div style="min-width:0;">
                 <div class="row" style="gap:6px; flex-wrap:wrap; align-items:center;">
                   <h2 class="h2" style="font-size:16px;">Hutang &amp; Cicilan</h2>
@@ -4522,7 +4538,7 @@ function jsonOut(obj) {
             </div>
           </div>
 
-          ${(s.totalDebt > 0 || s.debtTargetCycle > 0 || s.totalDebtPaidCycle > 0) ? renderDebtBar(s.totalDebt > 0 ? s.debtPayoffPct : s.debtCyclePct, { large: true, animate: !introDebtBarsDone }) : ''}
+          ${(s.totalDebt > 0 || s.debtTargetCycle > 0 || s.totalDebtPaidCycle > 0) ? renderDebtBar(s.debtRemainingPct, { large: true, animate: !introDebtBarsDone }) : ''}
         </div>
 
         <!-- Debt List -->
@@ -7064,9 +7080,9 @@ function jsonOut(obj) {
     const cat = getCategoryById(effCatId, effType);
     const catList = getCategoryListForType(effType);
     const catIconDef = (effType === 'expense' || effType === 'savings' || effType === 'debt') && cat ? getCategoryIconDef(cat) : null;
-    const catTone = effType === 'income' || effType === 'savings' ? 'tone-mint' : (effType === 'debt' ? 'tone-amber' : (catIconDef ? catIconDef.tone : 'tone-honey'));
+    const catTone = effType === 'income' || effType === 'savings' ? 'tone-mint' : (effType === 'debt' ? 'tone-rose' : (catIconDef ? catIconDef.tone : 'tone-honey'));
     const catIconSvg = catIconDef ? catIconDef.svg : (effType === 'savings' ? CATEGORY_ICONS.piggy.svg : (effType === 'debt' ? CATEGORY_ICONS.credit.svg : CATEGORY_ICONS.tag.svg));
-    const typeTone = effType === 'income' || effType === 'savings' ? 'tone-mint' : (effType === 'debt' ? 'tone-amber' : 'tone-rose');
+    const typeTone = effType === 'income' || effType === 'savings' ? 'tone-mint' : (effType === 'debt' ? 'tone-rose' : 'tone-rose');
     const amtText = effType === 'income' ? `+${formatRp(first.amount)}` : (effType === 'savings' ? `↗ ${formatRp(first.amount)}` : `−${formatRp(first.amount)}`);
     const extraPill = parsed.items.length > 1
       ? `<span class="chat-pv-pill tone-slate" style="cursor:default;">+${parsed.items.length - 1} item</span>`
