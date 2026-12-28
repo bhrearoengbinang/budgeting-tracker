@@ -3333,14 +3333,17 @@ function jsonOut(obj) {
     }, 2600);
   }
 
-  function openModal(html) {
+  function openModal(html, opts = {}) {
     const root = document.getElementById('modal-root');
+    root.classList.toggle('modal-center', !!opts.center);
     document.getElementById('modal-panel').innerHTML = html;
     root.classList.remove('hidden');
   }
 
   function closeModal() {
-    document.getElementById('modal-root').classList.add('hidden');
+    const root = document.getElementById('modal-root');
+    root.classList.add('hidden');
+    root.classList.remove('modal-center');
   }
 
   document.getElementById('modal-root').addEventListener('click', (e) => {
@@ -5031,6 +5034,103 @@ function jsonOut(obj) {
     `;
   }
 
+  function openSettingsModal() {
+    const cycle = getCycleInfo(selectedCycle.year, selectedCycle.month);
+    const nextYM = shiftMonth(cycle.year, cycle.month, 1);
+    const nextKey = `${nextYM.year}-${pad2(nextYM.month)}`;
+    const nextPd = getPaydayForMonth(nextYM.year, nextYM.month);
+    const isNextOverride = Boolean(state.paydayOverrides[nextKey]);
+    const isSyncReady = Boolean(syncConfig.url && syncConfig.pin);
+    const lastSyncLabel = formatDateTimeID(syncConfig.lastSyncedAt);
+
+    openModal(`
+      <div class="stack-sm">
+        <div class="row-between">
+          <h3 class="h2">Pengaturan</h3>
+          <button type="button" id="modal-close-x" class="btn btn-ghost btn-icon" aria-label="Tutup">✕</button>
+        </div>
+
+        <!-- 1. Jadwal Gajian -->
+        <div class="settings-section">
+          <div>
+            <div class="font-bold text-sm">Jadwal Gajian Berikutnya</div>
+            <div class="text-xs muted">Siklus aktif: <strong class="tabular">${formatDateID(cycle.start)} – ${formatDateID(cycle.end)}</strong></div>
+          </div>
+          <form id="form-next-payday" class="row-wrap" style="align-items:flex-end; gap:8px;">
+            <div class="stack-xs" style="flex:1; min-width:170px;">
+              <label class="text-xs muted font-bold">Gajian ${MONTH_NAMES[nextYM.month - 1]} ${nextYM.year} (dd/mm/yyyy)</label>
+              ${renderDateInput('next-payday-date', nextPd.date, '', true)}
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm" style="height:39px;">Simpan</button>
+            ${isNextOverride ? `<button type="button" id="btn-reset-next-payday" class="btn btn-secondary btn-sm" style="height:39px;">Reset</button>` : ''}
+          </form>
+        </div>
+
+        <!-- 2. Koneksi Google Sheets -->
+        <div class="settings-section">
+          <div class="row-between" style="flex-wrap:wrap; gap:6px;">
+            <div class="row-wrap" style="gap:6px; align-items:center;">
+              <span class="font-bold text-sm">Koneksi Google Sheets</span>
+              <span class="badge ${isSyncReady ? (lastSyncError ? 'badge-warning' : 'badge-success') : 'badge-neutral'}">${isSyncReady ? (lastSyncError ? 'Perlu Dicek' : 'Terhubung') : 'Belum Diatur'}</span>
+            </div>
+            <button type="button" id="btn-show-sync-guide" class="btn btn-ghost btn-sm">Panduan Script</button>
+          </div>
+          <form id="form-sync-config" class="stack-xs">
+            <div class="two-col" style="gap:8px;">
+              <div class="stack-xs">
+                <label for="sync-url" class="text-xs muted font-bold">URL Web App Script</label>
+                <input id="sync-url" type="url" class="input input-sm" value="${esc(syncConfig.url)}" placeholder="https://script.google.com/macros/s/.../exec" />
+              </div>
+              <div class="stack-xs">
+                <label for="sync-pin" class="text-xs muted font-bold">PIN Rahasia</label>
+                <input id="sync-pin" type="password" class="input input-sm" value="${esc(syncConfig.pin)}" placeholder="Misal: 1234" />
+              </div>
+            </div>
+            <label class="row text-xs" style="cursor:pointer; margin-top:2px;">
+              <input id="sync-auto" type="checkbox" ${syncConfig.autoSync ? 'checked' : ''} />
+              <span><strong>Auto-Sync</strong> (terakhir: ${esc(lastSyncLabel)})</span>
+            </label>
+            <div class="row-wrap" style="gap:6px; margin-top:4px;">
+              <button type="submit" class="btn btn-primary btn-sm">Simpan &amp; Sync</button>
+              ${isSyncReady ? `
+                <button type="button" id="btn-sync-push" class="btn btn-secondary btn-sm">Kirim ke Cloud</button>
+                <button type="button" id="btn-sync-pull" class="btn btn-secondary btn-sm">Tarik dari Cloud</button>
+                <button type="button" id="btn-copy-sync-code" class="btn btn-ghost btn-sm">Salin Kode</button>
+              ` : `
+                <button type="button" id="btn-paste-sync-code" class="btn btn-ghost btn-sm">Tempel Kode</button>
+              `}
+            </div>
+          </form>
+          ${lastSyncError ? `<div class="text-xs text-error"><strong>Error:</strong> ${esc(lastSyncError)}</div>` : ''}
+        </div>
+
+        <!-- 3. Backup & Data -->
+        <div class="settings-section">
+          <div class="row-between" style="flex-wrap:wrap; gap:6px;">
+            <span class="font-bold text-sm">Backup &amp; Data</span>
+            <span class="text-xs muted">${esc(swStatusText)}</span>
+          </div>
+          <div class="row-wrap" style="gap:6px;">
+            <button type="button" id="btn-export-json" class="btn btn-secondary btn-sm">Unduh Backup (.JSON)</button>
+            <label class="btn btn-secondary btn-sm" style="cursor:pointer;">
+              Pulihkan (.JSON)
+              <input id="input-import-json" type="file" accept=".json,application/json" class="hidden" />
+            </label>
+            <button type="button" id="btn-export-csv" class="btn btn-secondary btn-sm">Ekspor (.CSV)</button>
+          </div>
+          <div class="row-between" style="padding-top:4px;">
+            <button type="button" id="btn-reset-empty" class="btn btn-danger-ghost btn-sm">Hapus Semua Transaksi</button>
+            <button type="button" id="modal-close-done" class="btn btn-secondary btn-sm">Tutup</button>
+          </div>
+        </div>
+      </div>
+    `, { center: true });
+
+    document.getElementById('modal-close-x')?.addEventListener('click', closeModal);
+    document.getElementById('modal-close-done')?.addEventListener('click', closeModal);
+    bindScheduleEvents(cycle, { inModal: true });
+  }
+
   // =========================================================================
   // 15. MODALS
   // =========================================================================
@@ -6045,7 +6145,7 @@ function jsonOut(obj) {
         renderAll();
         document.getElementById('tx-import-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
-      document.getElementById('btn-welcome-sync')?.addEventListener('click', () => { currentTab = 'schedule'; scheduleYear = selectedCycle.year; renderAll(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+      document.getElementById('btn-welcome-sync')?.addEventListener('click', () => openSettingsModal());
       document.getElementById('btn-go-uncat')?.addEventListener('click', () => { txFilters = { search: '', type: 'all', category: 'uncategorized' }; currentTab = 'transactions'; renderAll(); });
       document.querySelector('[data-action="go-uncat"]')?.addEventListener('click', () => { txFilters = { search: '', type: 'all', category: 'uncategorized' }; currentTab = 'transactions'; renderAll(); });
       document.getElementById('btn-edit-budget-link')?.addEventListener('click', () => { currentTab = 'budget'; renderAll(); });
@@ -6665,139 +6765,148 @@ function jsonOut(obj) {
     }
 
     if (currentTab === 'schedule') {
-      // Cloud Sync events
-      document.getElementById('btn-show-sync-guide')?.addEventListener('click', openSyncGuideModal);
-      document.getElementById('form-sync-config')?.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        syncConfig.url = normalizeSyncUrl(document.getElementById('sync-url').value);
-        syncConfig.pin = document.getElementById('sync-pin').value.trim();
-        syncConfig.autoSync = document.getElementById('sync-auto').checked;
-        saveSyncConfig();
-        if (syncConfig.url && syncConfig.pin) {
-          await smartSyncWithCloud(false);
-        } else {
-          showToast('Konfigurasi Cloud Sync dihapus.');
-          renderAll();
-        }
-      });
-      document.getElementById('btn-sync-push')?.addEventListener('click', () => pushToCloud(false));
-      document.getElementById('btn-sync-pull')?.addEventListener('click', async () => {
-        const cloud = await pullFromCloud(false);
-        if (cloud && cloud.data) {
-          if (!confirm('Timpa data lokal di perangkat ini dengan data dari Google Sheets?')) return;
-          state = { ...createEmptyState(), ...cloud.data };
-          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
-          syncConfig.lastSyncedAt = Date.now();
-          saveSyncConfig();
-          showToast('Data dari Google Sheets berhasil dimuat!');
-          renderAll();
-        } else if (cloud && !cloud.data) {
-          showToast('Google Sheet masih kosong — klik "Kirim ke Cloud" dulu dari perangkat utama.', 'warning');
-        }
-      });
-      document.getElementById('btn-copy-sync-code')?.addEventListener('click', async () => {
-        const code = btoa(unescape(encodeURIComponent(JSON.stringify({ url: syncConfig.url, pin: syncConfig.pin }))));
-        try {
-          await navigator.clipboard.writeText(code);
-          showToast('Kode sambungan disalin! Tempel di HP/PC lain lewat tombol "Tempel Kode".');
-        } catch (e) {
-          prompt('Salin kode sambungan ini lalu tempel di perangkat lain:', code);
-        }
-      });
-      document.getElementById('btn-paste-sync-code')?.addEventListener('click', async () => {
-        const raw = prompt('Tempel Kode Sambungan yang disalin dari perangkat lain:');
-        if (!raw) return;
-        try {
-          const parsed = JSON.parse(decodeURIComponent(escape(atob(raw.trim()))));
-          if (!parsed.url || !parsed.pin) throw new Error('Kode tidak lengkap');
-          syncConfig.url = parsed.url;
-          syncConfig.pin = parsed.pin;
-          syncConfig.autoSync = true;
-          saveSyncConfig();
-          await smartSyncWithCloud(false);
-          renderAll();
-        } catch (e) {
-          showToast('Kode sambungan tidak valid.', 'error');
-        }
-      });
-
-      wireDateInput('next-payday-date');
-      document.getElementById('form-next-payday')?.addEventListener('submit', (e) => {
-        e.preventDefault();
-        const iso = readDateInputISO('next-payday-date');
-        if (!iso) {
-          showToast('Format tanggal harus dd/mm/yyyy yang valid.', 'warning');
-          return;
-        }
-        const nextYM = shiftMonth(cycle.year, cycle.month, 1);
-        const nextKey = `${nextYM.year}-${pad2(nextYM.month)}`;
-        state.paydayOverrides[nextKey] = iso;
-        saveState();
-        showToast(`Tanggal gajian berikutnya diset ke ${formatDateID(iso)}.`);
-        renderAll();
-      });
-      document.getElementById('btn-reset-next-payday')?.addEventListener('click', () => {
-        const nextYM = shiftMonth(cycle.year, cycle.month, 1);
-        const nextKey = `${nextYM.year}-${pad2(nextYM.month)}`;
-        delete state.paydayOverrides[nextKey];
-        saveState();
-        showToast('Tanggal gajian dikembalikan ke default.');
-        renderAll();
-      });
-
-      document.getElementById('btn-export-json')?.addEventListener('click', () => {
-        const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `gajianflow-backup-${todayISO()}.json`;
-        a.click();
-        URL.revokeObjectURL(url);
-        showToast('Backup JSON diunduh.');
-      });
-      document.getElementById('input-import-json')?.addEventListener('change', (e) => {
-        const f = e.target.files?.[0];
-        if (!f) return;
-        const reader = new FileReader();
-        reader.onload = (ev) => {
-          try {
-            const data = JSON.parse(String(ev.target.result || ''));
-            if (!Array.isArray(data.transactions)) throw new Error('Format tidak valid');
-            state = { ...createEmptyState(), ...data };
-            saveState();
-            showToast('Backup berhasil dipulihkan!');
-            renderAll();
-          } catch (err) {
-            showToast('Gagal memulihkan JSON: ' + err.message, 'error');
-          }
-        };
-        reader.readAsText(f);
-      });
-      document.getElementById('btn-export-csv')?.addEventListener('click', () => {
-        const txs = getCycleTransactions(cycle);
-        const header = ['Tanggal', 'Tipe', 'Kategori', 'Keterangan', 'Nominal', 'Sumber'];
-        const rows = txs.map(t => {
-          const cat = getCategoryById(t.categoryId, t.type);
-          const typeLabel = t.type === 'income' ? 'Pemasukan (CR)' : (t.type === 'savings' ? 'Tabungan (Achievement)' : 'Pengeluaran (DB)');
-          return [formatDateID(t.date), typeLabel, cat ? cat.name : (t.type === 'savings' ? 'Tabungan Umum' : 'Belum Dikategorikan'), `"${String(t.description || '').replace(/"/g, '""')}"`, t.amount, t.source || 'manual'].join(',');
-        });
-        const blob = new Blob([[header.join(','), ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `laporan-${cycle.key}.csv`;
-        a.click();
-        URL.revokeObjectURL(url);
-        showToast(`Laporan ${cycle.label} diunduh (.CSV).`);
-      });
-      document.getElementById('btn-reset-empty')?.addEventListener('click', () => {
-        if (!confirm('Hapus semua transaksi yang ada?')) return;
-        state.transactions = [];
-        saveState();
-        showToast('Semua transaksi dikosongkan.');
-        renderAll();
-      });
+      bindScheduleEvents(cycle, { inModal: false });
     }
+  }
+
+  function bindScheduleEvents(cycle, opts = {}) {
+    const refreshAfter = () => {
+      renderAll();
+      if (opts.inModal) openSettingsModal();
+    };
+    // Cloud Sync events
+    document.getElementById('btn-show-sync-guide')?.addEventListener('click', openSyncGuideModal);
+    document.getElementById('form-sync-config')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      syncConfig.url = normalizeSyncUrl(document.getElementById('sync-url').value);
+      syncConfig.pin = document.getElementById('sync-pin').value.trim();
+      syncConfig.autoSync = document.getElementById('sync-auto').checked;
+      saveSyncConfig();
+      if (syncConfig.url && syncConfig.pin) {
+        await smartSyncWithCloud(false);
+        if (opts.inModal) openSettingsModal();
+      } else {
+        showToast('Konfigurasi Cloud Sync dihapus.');
+        refreshAfter();
+      }
+    });
+    document.getElementById('btn-sync-push')?.addEventListener('click', () => pushToCloud(false));
+    document.getElementById('btn-sync-pull')?.addEventListener('click', async () => {
+      const cloud = await pullFromCloud(false);
+      if (cloud && cloud.data) {
+        if (!confirm('Timpa data lokal di perangkat ini dengan data dari Google Sheets?')) return;
+        state = { ...createEmptyState(), ...cloud.data };
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+        syncConfig.lastSyncedAt = Date.now();
+        saveSyncConfig();
+        showToast('Data dari Google Sheets berhasil dimuat!');
+        refreshAfter();
+      } else if (cloud && !cloud.data) {
+        showToast('Google Sheet masih kosong — klik "Kirim ke Cloud" dulu dari perangkat utama.', 'warning');
+      }
+    });
+    document.getElementById('btn-copy-sync-code')?.addEventListener('click', async () => {
+      const code = btoa(unescape(encodeURIComponent(JSON.stringify({ url: syncConfig.url, pin: syncConfig.pin }))));
+      try {
+        await navigator.clipboard.writeText(code);
+        showToast('Kode sambungan disalin! Tempel di HP/PC lain lewat tombol "Tempel Kode".');
+      } catch (e) {
+        prompt('Salin kode sambungan ini lalu tempel di perangkat lain:', code);
+      }
+    });
+    document.getElementById('btn-paste-sync-code')?.addEventListener('click', async () => {
+      const raw = prompt('Tempel Kode Sambungan yang disalin dari perangkat lain:');
+      if (!raw) return;
+      try {
+        const parsed = JSON.parse(decodeURIComponent(escape(atob(raw.trim()))));
+        if (!parsed.url || !parsed.pin) throw new Error('Kode tidak lengkap');
+        syncConfig.url = parsed.url;
+        syncConfig.pin = parsed.pin;
+        syncConfig.autoSync = true;
+        saveSyncConfig();
+        await smartSyncWithCloud(false);
+        refreshAfter();
+      } catch (e) {
+        showToast('Kode sambungan tidak valid.', 'error');
+      }
+    });
+
+    wireDateInput('next-payday-date');
+    document.getElementById('form-next-payday')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const iso = readDateInputISO('next-payday-date');
+      if (!iso) {
+        showToast('Format tanggal harus dd/mm/yyyy yang valid.', 'warning');
+        return;
+      }
+      const nextYM = shiftMonth(cycle.year, cycle.month, 1);
+      const nextKey = `${nextYM.year}-${pad2(nextYM.month)}`;
+      state.paydayOverrides[nextKey] = iso;
+      saveState();
+      showToast(`Tanggal gajian berikutnya diset ke ${formatDateID(iso)}.`);
+      refreshAfter();
+    });
+    document.getElementById('btn-reset-next-payday')?.addEventListener('click', () => {
+      const nextYM = shiftMonth(cycle.year, cycle.month, 1);
+      const nextKey = `${nextYM.year}-${pad2(nextYM.month)}`;
+      delete state.paydayOverrides[nextKey];
+      saveState();
+      showToast('Tanggal gajian dikembalikan ke default.');
+      refreshAfter();
+    });
+
+    document.getElementById('btn-export-json')?.addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `gajianflow-backup-${todayISO()}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Backup JSON diunduh.');
+    });
+    document.getElementById('input-import-json')?.addEventListener('change', (e) => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const data = JSON.parse(String(ev.target.result || ''));
+          if (!Array.isArray(data.transactions)) throw new Error('Format tidak valid');
+          state = { ...createEmptyState(), ...data };
+          saveState();
+          showToast('Backup berhasil dipulihkan!');
+          refreshAfter();
+        } catch (err) {
+          showToast('Gagal memulihkan JSON: ' + err.message, 'error');
+        }
+      };
+      reader.readAsText(f);
+    });
+    document.getElementById('btn-export-csv')?.addEventListener('click', () => {
+      const txs = getCycleTransactions(cycle);
+      const header = ['Tanggal', 'Tipe', 'Kategori', 'Keterangan', 'Nominal', 'Sumber'];
+      const rows = txs.map(t => {
+        const cat = getCategoryById(t.categoryId, t.type);
+        const typeLabel = t.type === 'income' ? 'Pemasukan (CR)' : (t.type === 'savings' ? 'Tabungan (Achievement)' : 'Pengeluaran (DB)');
+        return [formatDateID(t.date), typeLabel, cat ? cat.name : (t.type === 'savings' ? 'Tabungan Umum' : 'Belum Dikategorikan'), `"${String(t.description || '').replace(/"/g, '""')}"`, t.amount, t.source || 'manual'].join(',');
+      });
+      const blob = new Blob([[header.join(','), ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `laporan-${cycle.key}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast(`Laporan ${cycle.label} diunduh (.CSV).`);
+    });
+    document.getElementById('btn-reset-empty')?.addEventListener('click', () => {
+      if (!confirm('Hapus semua transaksi yang ada?')) return;
+      state.transactions = [];
+      saveState();
+      showToast('Semua transaksi dikosongkan.');
+      refreshAfter();
+    });
   }
 
   // =========================================================================
@@ -7240,15 +7349,10 @@ function jsonOut(obj) {
 
   document.getElementById('btn-prev-cycle').addEventListener('click', () => { selectedCycle = shiftMonth(selectedCycle.year, selectedCycle.month, -1); renderAll(); });
   document.getElementById('btn-next-cycle').addEventListener('click', () => { selectedCycle = shiftMonth(selectedCycle.year, selectedCycle.month, 1); renderAll(); });
-  document.getElementById('btn-cycle-label').addEventListener('click', () => { currentTab = 'schedule'; scheduleYear = selectedCycle.year; renderAll(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+  document.getElementById('btn-cycle-label').addEventListener('click', () => openSettingsModal());
   document.getElementById('btn-open-tx-modal')?.addEventListener('click', () => openTransactionModal(null));
   document.getElementById('btn-toggle-theme').addEventListener('click', toggleTheme);
-  document.getElementById('btn-open-settings')?.addEventListener('click', () => {
-    currentTab = currentTab === 'schedule' ? 'overview' : 'schedule';
-    scheduleYear = selectedCycle.year;
-    renderAll();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  });
+  document.getElementById('btn-open-settings')?.addEventListener('click', () => openSettingsModal());
   document.getElementById('btn-sync-header')?.addEventListener('click', () => smartSyncWithCloud(false));
 
   function startDockChatTypewriter() {

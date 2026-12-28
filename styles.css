@@ -758,6 +758,23 @@ tbody tr:hover { background: var(--surface-subtle); }
 @media (min-width: 640px) {
   .modal-panel { border-radius: 16px; padding: 22px; }
 }
+.modal-backdrop.modal-center {
+  align-items: center;
+  padding: 16px;
+}
+.modal-backdrop.modal-center .modal-panel {
+  border-radius: 18px;
+  max-width: 540px;
+  max-height: 86vh;
+  padding: 18px 20px;
+}
+.settings-section {
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
 
 /* Toast */
 .toast-root {
