@@ -563,44 +563,42 @@ function jsonOut(obj) {
       return;
     }
 
-    // Unauthenticated — Executive Fintech Split Showcase + Auth Card
+    // Unauthenticated — Single-Screen (100dvh Zero-Scroll) Executive Fintech Showcase
     card.className = 'auth-gate-page';
     card.innerHTML = `
       <header class="auth-topbar">
         <div class="auth-brand-lockup">
-          <img src="./icons/icon-192.png?v=2" alt="GajianFlow" class="auth-logo-sm" width="38" height="38" />
+          <img src="./icons/icon-192.png?v=2" alt="GajianFlow" class="auth-logo-sm" width="34" height="34" />
           <div style="min-width:0;">
             <div class="auth-brand-name">GajianFlow</div>
             <div class="auth-brand-tag">Alur Uang Setelah Gajian</div>
           </div>
         </div>
-        <div class="row" style="gap:8px;">
-          ${themeBtnHtml}
-        </div>
+        ${themeBtnHtml}
       </header>
 
       <div class="auth-gate-shell">
         <div class="auth-hero-panel">
           <div class="auth-hero-copy">
-            <h1 class="auth-headline">Kendalikan alur uang dari hari gajian sampai tanggal 25 berikutnya</h1>
+            <h1 class="auth-headline">Atur alur uang gajian sampai tanggal 25 berikutnya</h1>
             <p class="auth-lead">
-              Dirancang untuk siklus gajian Indonesia. Pisahkan anggaran belanja, target tabungan, dan cicilan sejak gaji masuk — lengkap dengan impor mutasi myBCA dan pencatatan cepat.
+              Pisahkan anggaran belanja, tabungan, dan cicilan sejak gaji masuk — lengkap dengan mutasi myBCA &amp; catat cepat.
             </p>
           </div>
 
-          <!-- Realistic Product Preview Card (Mercury / Copilot Money Style) -->
+          <!-- Compact Realistic Product Preview Card (Mercury / Copilot Money Style) -->
           <div class="auth-preview-window" aria-hidden="true">
             <div class="auth-pv-topbar">
-              <div class="row" style="gap:7px;">
+              <div class="row" style="gap:6px; min-width:0;">
                 <span class="auth-pv-live-dot"></span>
-                <span class="auth-pv-period tabular">Siklus 25/12/2026 – 24/01/2027</span>
+                <span class="auth-pv-period tabular truncate">25/12/2026 – 24/01/2027</span>
               </div>
-              <span class="badge badge-success">Aman · Sesuai laju</span>
+              <span class="badge badge-success" style="font-size:10.5px; padding:2px 8px;">Sesuai laju</span>
             </div>
 
             <div class="auth-pv-main">
               <div class="auth-pv-verdict-row">
-                <div>
+                <div style="min-width:0;">
                   <div class="auth-pv-label">Sisa anggaran belanja</div>
                   <div class="auth-pv-figure tabular"><span class="rp-prefix">Rp</span>4.250.000</div>
                 </div>
@@ -610,8 +608,8 @@ function jsonOut(obj) {
                 </div>
               </div>
 
-              <div class="pace-bar-row" style="margin-top:4px;">
-                <div class="pace-track pace-track-lg">
+              <div class="pace-bar-row" style="margin-top:2px;">
+                <div class="pace-track">
                   <div class="pace-track-inner">
                     <div class="pace-fill" style="width:43.3%;"></div>
                   </div>
@@ -620,26 +618,26 @@ function jsonOut(obj) {
                 <span class="pace-pct tabular">43%</span>
               </div>
 
-              <div class="row-between text-xs muted tabular">
-                <span>Terpakai Rp 3.250.000 dari Rp 7.500.000</span>
-                <span>Hari ke-14 · 17 hari ke gajian</span>
+              <div class="auth-pv-meta-row tabular">
+                <span>Terpakai Rp 3,25 jt / 7,5 jt</span>
+                <span>17 hari ke gajian</span>
               </div>
             </div>
 
             <div class="auth-pv-subgrid">
               <div class="auth-pv-mini">
-                <div class="row-between" style="gap:6px;">
-                  <span class="text-xs muted">Pos Tabungan</span>
-                  <span class="badge badge-savings" style="font-size:10px; padding:1px 6px;">100%</span>
+                <div class="row-between" style="gap:4px; flex-wrap:nowrap;">
+                  <span class="auth-pv-mini-k">Tabungan</span>
+                  <span class="badge badge-savings" style="font-size:9.5px; padding:1px 5px;">100%</span>
                 </div>
-                <div class="font-bold tabular text-sm text-savings" style="margin-top:3px;">Rp 2.000.000</div>
+                <div class="auth-pv-mini-v tabular text-savings">Rp 2.000.000</div>
               </div>
               <div class="auth-pv-mini">
-                <div class="row-between" style="gap:6px;">
-                  <span class="text-xs muted">Catat Cepat</span>
-                  <span class="text-xs muted tabular">Gopay</span>
+                <div class="row-between" style="gap:4px; flex-wrap:nowrap;">
+                  <span class="auth-pv-mini-k">Catat Cepat</span>
+                  <span class="auth-pv-mini-tag">GoPay</span>
                 </div>
-                <div class="font-bold tabular text-sm" style="margin-top:3px;">Kopi &amp; Makan · -Rp 48.000</div>
+                <div class="auth-pv-mini-v tabular truncate">Kopi · -Rp 28.000</div>
               </div>
             </div>
           </div>
@@ -652,6 +650,12 @@ function jsonOut(obj) {
               <p class="auth-action-sub">
                 Gunakan akun Google terdaftar untuk membuka anggaran dan menyinkronkan data di semua perangkat Anda.
               </p>
+            </div>
+
+            <div class="auth-mobile-pills" aria-hidden="true">
+              <span class="auth-mpill">Siklus tgl 25</span>
+              <span class="auth-mpill">Impor myBCA</span>
+              <span class="auth-mpill">Cloud privat</span>
             </div>
 
             <button type="button" id="btn-gate-login" class="btn-google-signin">
@@ -682,8 +686,8 @@ function jsonOut(obj) {
             </ul>
 
             <div class="auth-trust-note">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
-              <span>Akses anggota dikelola oleh ${esc(ADMIN_EMAIL)}</span>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+              <span>Terenkripsi per akun · Akses dikelola ${esc(ADMIN_EMAIL)}</span>
             </div>
           </div>
         </div>
