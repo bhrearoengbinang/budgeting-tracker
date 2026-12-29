@@ -1045,13 +1045,14 @@ function jsonOut(obj) {
     const loggedIn = Boolean(currentUser && accessState === 'granted');
 
     if (authBtn) {
+      authBtn.classList.toggle('auth-pill-btn', loggedIn);
       if (loggedIn) {
         const label = currentUser.displayName ? currentUser.displayName.split(' ')[0] : (currentUser.email || 'Akun').split('@')[0];
-        const roleTag = isCurrentUserAdmin() ? ' • Admin' : '';
-        authBtn.innerHTML = `<span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:7px;height:7px;border-radius:999px;background:var(--success);"></span><span>${esc(label)}${roleTag}</span></span>`;
-        authBtn.title = `Masuk sebagai ${currentUser.email || label}`;
+        const roleNote = isCurrentUserAdmin() ? ' (Admin)' : '';
+        authBtn.innerHTML = `<span class="auth-status-dot" aria-hidden="true"></span><span class="auth-pill-label">${esc(label)}</span>`;
+        authBtn.title = `Masuk sebagai ${currentUser.email || label}${roleNote}`;
       } else {
-        authBtn.innerHTML = `<span>Masuk Google</span>`;
+        authBtn.innerHTML = `<span class="auth-pill-label">Masuk</span>`;
         authBtn.title = 'Login dengan Google untuk simpan database online';
       }
     }
@@ -1063,9 +1064,14 @@ function jsonOut(obj) {
       return;
     }
     pill.classList.remove('hidden');
+    pill.style.cursor = 'pointer';
+    if (!pill.dataset.boundSettings) {
+      pill.dataset.boundSettings = '1';
+      pill.addEventListener('click', () => openSettingsModal());
+    }
     if (isSyncing) {
       pill.className = 'badge badge-primary';
-      pill.textContent = 'Syncing...';
+      pill.textContent = 'Syncing';
     } else if (!navigator.onLine) {
       pill.className = 'badge badge-warning';
       pill.textContent = 'Offline';
@@ -1075,9 +1081,28 @@ function jsonOut(obj) {
       pill.title = lastSyncError;
     } else {
       pill.className = 'badge badge-success';
-      pill.textContent = 'Online DB';
+      pill.textContent = 'Online';
       pill.title = currentUser.email || '';
     }
+  }
+
+  function buildCloudStatePayload() {
+    const raw = JSON.parse(JSON.stringify(state || {}));
+    const toObj = (v) => (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
+    const toArr = (v) => Array.isArray(v) ? v : [];
+    return {
+      updatedAt: Math.max(0, Number(raw.updatedAt) || Date.now()),
+      paydayOverrides: toObj(raw.paydayOverrides),
+      expenseCategories: toArr(raw.expenseCategories),
+      incomeCategories: toArr(raw.incomeCategories),
+      savingsGoals: toArr(raw.savingsGoals),
+      debts: toArr(raw.debts),
+      wallets: toArr(raw.wallets),
+      descriptionRules: toArr(raw.descriptionRules),
+      cycleBudgets: toObj(raw.cycleBudgets),
+      transactions: toArr(raw.transactions),
+      settings: toObj(raw.settings)
+    };
   }
 
   async function pullFromCloud(silent = false) {
@@ -1124,9 +1149,9 @@ function jsonOut(obj) {
     updateSyncIndicators();
     const docPath = `users/${currentUser.uid}`;
     try {
-      const cleanData = JSON.parse(JSON.stringify(state));
+      const cleanData = buildCloudStatePayload();
       await sdk.setDoc(sdk.doc(fbDb, 'users', currentUser.uid), {
-        updatedAt: state.updatedAt || Date.now(),
+        updatedAt: cleanData.updatedAt,
         email: currentUser.email || '',
         data: cleanData
       });
@@ -4212,7 +4237,7 @@ function jsonOut(obj) {
                 <h2 class="h2" style="font-size:15px;">Achievement Tabungan</h2>
                 ${savingsBadgeHtml}
               </div>
-              <div class="text-xs muted">Bukan bagian dari pengeluaran · Dana yang disisihkan siklus ${esc(cycle.label)}</div>
+              <div class="text-xs muted">Bukan bagian dari pengeluaran · Dana yang disisihkan pada ${esc(cycle.label)}</div>
             </div>
           </div>
           <div class="row-wrap" style="gap:6px;">
