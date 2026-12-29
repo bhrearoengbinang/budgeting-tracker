@@ -456,16 +456,62 @@ function jsonOut(obj) {
     return { fromWallet: null, toWallet: null, usedWallet: null, matchedText: '' };
   }
 
+  const DEFAULT_FIREBASE_CONFIG = {
+    apiKey: '',
+    authDomain: '',
+    projectId: '',
+    storageBucket: '',
+    messagingSenderId: '',
+    appId: ''
+  };
+  const FIREBASE_CFG_STORAGE_KEY = 'gajianflow_firebase_cfg_v1';
+
   let state = createEmptyState();
-  let syncConfig = { url: '', pin: '', autoSync: true, lastSyncedAt: 0 };
+  let syncConfig = { autoSync: true, lastSyncedAt: 0 };
   let syncTimer = null;
   let isSyncing = false;
   let lastSyncError = '';
+  let fbApp = null;
+  let fbAuth = null;
+  let fbDb = null;
+  let currentUser = null;
+
+  function getFirebaseConfig() {
+    try {
+      const raw = localStorage.getItem(FIREBASE_CFG_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.apiKey && parsed.projectId) return parsed;
+      }
+    } catch (e) {}
+    if (DEFAULT_FIREBASE_CONFIG.apiKey && DEFAULT_FIREBASE_CONFIG.projectId) return DEFAULT_FIREBASE_CONFIG;
+    return null;
+  }
+
+  function isFirebaseConfigured() {
+    return Boolean(getFirebaseConfig());
+  }
+
+  function parseFirebaseConfigInput(rawText) {
+    const raw = String(rawText || '').trim();
+    if (!raw) return null;
+    try {
+      const obj = JSON.parse(raw);
+      if (obj && obj.apiKey && obj.projectId) return obj;
+    } catch (e) {}
+    const keys = ['apiKey', 'authDomain', 'projectId', 'storageBucket', 'messagingSenderId', 'appId'];
+    const out = {};
+    for (const k of keys) {
+      const m = raw.match(new RegExp(k + '\\s*:\\s*["\']([^"\']+)["\']'));
+      if (m) out[k] = m[1].trim();
+    }
+    return (out.apiKey && out.projectId) ? out : null;
+  }
 
   function loadSyncConfig() {
     try {
       const raw = localStorage.getItem(SYNC_CONFIG_KEY);
-      if (raw) syncConfig = { url: '', pin: '', autoSync: true, lastSyncedAt: 0, ...JSON.parse(raw) };
+      if (raw) syncConfig = { autoSync: true, lastSyncedAt: 0, ...JSON.parse(raw) };
     } catch (e) {}
   }
 
@@ -519,81 +565,100 @@ function jsonOut(obj) {
     } catch (e) {
       console.warn('Gagal menyimpan localStorage:', e);
     }
-    if (triggerCloud && syncConfig.url && syncConfig.pin && syncConfig.autoSync && navigator.onLine) {
+    if (triggerCloud && currentUser && fbDb && syncConfig.autoSync !== false && navigator.onLine) {
       clearTimeout(syncTimer);
       syncTimer = setTimeout(() => { pushToCloud(true); }, 1200);
     }
   }
 
   // =========================================================================
-  // 4. CLOUD SYNC ENGINE (GOOGLE SHEETS APPS SCRIPT — CORS & IOS SAFARI SAFE)
+  // 4. GOOGLE LOGIN + FIRESTORE ONLINE DATABASE
   // =========================================================================
-  function normalizeSyncUrl(raw) {
-    return String(raw || '').trim().replace(/^["']+|["']+$/g, '');
-  }
-
-  function validateSyncUrl(url) {
-    if (!url) return 'Isi URL Web App terlebih dahulu.';
-    if (!/^https:\/\//i.test(url)) return 'URL Web App harus diawali https://';
-    if (url.includes('script.google.com') && /\/dev(\?|$)/i.test(url)) {
-      return 'URL memakai akhiran /dev. Gunakan URL hasil Deploy yang berakhiran /exec.';
+  function initFirebase() {
+    const cfg = getFirebaseConfig();
+    if (!cfg || typeof firebase === 'undefined') {
+      updateSyncIndicators();
+      return false;
     }
-    if (url.includes('docs.google.com/spreadsheets')) {
-      return 'Itu URL Google Sheet, bukan URL Web App Apps Script (harus berakhiran /exec).';
-    }
-    return '';
-  }
-
-  function formatSyncFetchError(err) {
-    const msg = String((err && err.message) || err || '');
-    if (/Load failed|Failed to fetch|NetworkError/i.test(msg)) {
-      return 'Koneksi diblokir/gagal (' + msg + '). Pastikan Deploy Web App di Apps Script disetel "Yang memiliki akses: Siapa saja (Anyone)", URL berakhiran /exec, dan sudah deploy ulang versi terbaru.';
-    }
-    return msg || 'Terjadi kesalahan tidak dikenal';
-  }
-
-  async function parseGasResponse(resp, actionLabel) {
-    const text = await resp.text();
-    const trimmed = (text || '').trim();
-    if (!resp.ok && !trimmed.startsWith('{')) {
-      if (/50000 characters|maximum of 50000/i.test(trimmed)) {
-        throw new Error('Data melebihi batas 50.000 karakter per sel Google Sheets. Perbarui kode Apps Script ke versi terbaru (chunking otomatis) lalu Deploy New Version.');
-      }
-      throw new Error(`HTTP ${resp.status} saat ${actionLabel}. Pastikan Deployment disetel "Anyone" dan URL berakhiran /exec.`);
-    }
-    if (!trimmed) {
-      throw new Error(`Respons kosong saat ${actionLabel}. Pastikan kode Apps Script terbaru sudah di-deploy (New Version).`);
-    }
-    if (trimmed.startsWith('<') || /^<!doctype/i.test(trimmed)) {
-      if (/accounts\.google\.com|ServiceLogin|Sign in/i.test(trimmed)) {
-        throw new Error('Google meminta login. Ubah pengaturan Deploy Apps Script: "Yang memiliki akses: Siapa saja (Anyone)".');
-      }
-      if (/50000 characters|maximum of 50000/i.test(trimmed)) {
-        throw new Error('Data melebihi batas 50.000 karakter per sel Google Sheets. Perbarui kode Apps Script dari tombol "Panduan & Kode Script" lalu Deploy New Version.');
-      }
-      const m = trimmed.match(/Exception:[^<\n]{1,180}/i);
-      if (m) throw new Error(m[0].trim());
-      throw new Error(`Respons HTML tak terduga saat ${actionLabel}. Cek URL (/exec), akses "Anyone", dan deploy ulang versi baru.`);
-    }
-    let json;
     try {
-      json = JSON.parse(trimmed);
+      if (!firebase.apps.length) {
+        fbApp = firebase.initializeApp(cfg);
+      } else {
+        fbApp = firebase.app();
+      }
+      fbAuth = firebase.auth();
+      fbDb = firebase.firestore();
+      fbAuth.onAuthStateChanged((user) => {
+        currentUser = user || null;
+        lastSyncError = '';
+        updateSyncIndicators();
+        if (currentUser && navigator.onLine) {
+          smartSyncWithCloud(true);
+        }
+      });
+      return true;
     } catch (e) {
-      throw new Error(`Format respons bukan JSON valid saat ${actionLabel}. Pastikan Anda menyalin URL Web App (/exec).`);
+      lastSyncError = e.message || 'Gagal memuat Firebase';
+      updateSyncIndicators();
+      return false;
     }
-    if (!json.ok) {
-      throw new Error(json.error || `Gagal ${actionLabel}`);
+  }
+
+  async function signInWithGoogle() {
+    if (!fbAuth && !initFirebase()) {
+      openSettingsModal();
+      showToast('Tempel konfigurasi Firebase terlebih dahulu di Pengaturan.', 'warning');
+      return;
     }
-    return json;
+    const provider = new firebase.auth.GoogleAuthProvider();
+    try {
+      await fbAuth.signInWithPopup(provider);
+      showToast('Berhasil masuk dengan Google!');
+    } catch (err) {
+      const code = err && err.code ? err.code : '';
+      if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
+        await fbAuth.signInWithRedirect(provider);
+      } else if (code !== 'auth/popup-closed-by-user') {
+        lastSyncError = err.message || 'Gagal login Google';
+        showToast('Gagal login Google: ' + lastSyncError, 'error');
+        updateSyncIndicators();
+      }
+    }
+  }
+
+  async function signOutGoogle() {
+    if (!fbAuth) return;
+    try {
+      await fbAuth.signOut();
+      currentUser = null;
+      lastSyncError = '';
+      updateSyncIndicators();
+      showToast('Berhasil keluar dari akun Google.');
+    } catch (err) {
+      showToast('Gagal keluar: ' + (err.message || err), 'error');
+    }
   }
 
   function updateSyncIndicators() {
     const pill = document.getElementById('sync-status-pill');
-    const btn = document.getElementById('btn-sync-header');
-    const configured = Boolean(syncConfig.url && syncConfig.pin);
-    if (btn) btn.classList.toggle('hidden', !configured);
+    const syncBtn = document.getElementById('btn-sync-header');
+    const authBtn = document.getElementById('btn-auth-header');
+    const loggedIn = Boolean(currentUser);
+
+    if (authBtn) {
+      if (loggedIn) {
+        const label = currentUser.displayName ? currentUser.displayName.split(' ')[0] : (currentUser.email || 'Akun').split('@')[0];
+        authBtn.innerHTML = `<span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:7px;height:7px;border-radius:999px;background:var(--success);"></span><span>${esc(label)}</span></span>`;
+        authBtn.title = `Masuk sebagai ${currentUser.email || label}`;
+      } else {
+        authBtn.innerHTML = `<span>Masuk Google</span>`;
+        authBtn.title = 'Login dengan Google untuk simpan database online';
+      }
+    }
+
+    if (syncBtn) syncBtn.classList.toggle('hidden', !loggedIn);
     if (!pill) return;
-    if (!configured) {
+    if (!loggedIn) {
       pill.classList.add('hidden');
       return;
     }
@@ -603,53 +668,38 @@ function jsonOut(obj) {
       pill.textContent = 'Syncing...';
     } else if (!navigator.onLine) {
       pill.className = 'badge badge-warning';
-      pill.textContent = 'Tunda (Offline)';
+      pill.textContent = 'Offline';
     } else if (lastSyncError) {
       pill.className = 'badge badge-warning';
       pill.textContent = 'Sync Gagal';
       pill.title = lastSyncError;
     } else {
       pill.className = 'badge badge-success';
-      pill.textContent = 'Cloud Sync';
-      pill.title = '';
+      pill.textContent = 'Online DB';
+      pill.title = currentUser.email || '';
     }
   }
 
   async function pullFromCloud(silent = false) {
-    const url = normalizeSyncUrl(syncConfig.url);
-    const pin = String(syncConfig.pin || '').trim();
-    if (!url || !pin) {
-      if (!silent) showToast('Isi URL Web App & PIN Cloud Sync terlebih dahulu.', 'warning');
-      return null;
-    }
-    const urlErr = validateSyncUrl(url);
-    if (urlErr) {
-      lastSyncError = urlErr;
-      updateSyncIndicators();
-      if (!silent) showToast(urlErr, 'error');
+    if (!currentUser || !fbDb) {
+      if (!silent) showToast('Login Google terlebih dahulu untuk menarik database.', 'warning');
       return null;
     }
     if (!navigator.onLine) {
-      if (!silent) showToast('Sedang offline — tidak dapat menarik data cloud.', 'warning');
+      if (!silent) showToast('Sedang offline — tidak dapat menarik data online.', 'warning');
       return null;
     }
     isSyncing = true;
     updateSyncIndicators();
     try {
-      const sep = url.includes('?') ? '&' : '?';
-      const resp = await fetch(`${url}${sep}pin=${encodeURIComponent(pin)}&t=${Date.now()}`, {
-        method: 'GET',
-        redirect: 'follow',
-        credentials: 'omit',
-        cache: 'no-store'
-      });
-      const json = await parseGasResponse(resp, 'tarik data cloud');
+      const snap = await fbDb.collection('users').doc(currentUser.uid).get();
       lastSyncError = '';
-      return json;
+      if (!snap.exists) return { updatedAt: 0, data: null };
+      const docData = snap.data() || {};
+      return { updatedAt: Number(docData.updatedAt) || 0, data: docData.data || null };
     } catch (err) {
-      lastSyncError = formatSyncFetchError(err);
-      if (!silent) showToast('Gagal tarik cloud: ' + lastSyncError, 'error');
-      if (currentTab === 'schedule') renderAll();
+      lastSyncError = err.message || 'Gagal membaca database online';
+      if (!silent) showToast('Gagal tarik data: ' + lastSyncError, 'error');
       return null;
     } finally {
       isSyncing = false;
@@ -658,17 +708,8 @@ function jsonOut(obj) {
   }
 
   async function pushToCloud(silent = false) {
-    const url = normalizeSyncUrl(syncConfig.url);
-    const pin = String(syncConfig.pin || '').trim();
-    if (!url || !pin) {
-      if (!silent) showToast('Isi URL Web App & PIN Cloud Sync terlebih dahulu.', 'warning');
-      return false;
-    }
-    const urlErr = validateSyncUrl(url);
-    if (urlErr) {
-      lastSyncError = urlErr;
-      updateSyncIndicators();
-      if (!silent) showToast(urlErr, 'error');
+    if (!currentUser || !fbDb) {
+      if (!silent) showToast('Login Google terlebih dahulu untuk menyimpan ke database online.', 'warning');
       return false;
     }
     if (!navigator.onLine) {
@@ -678,30 +719,20 @@ function jsonOut(obj) {
     isSyncing = true;
     updateSyncIndicators();
     try {
-      // text/plain avoids CORS preflight; credentials:'omit' prevents multi-account redirect blocks on iOS Safari
-      const resp = await fetch(url, {
-        method: 'POST',
-        redirect: 'follow',
-        credentials: 'omit',
-        cache: 'no-store',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({
-          pin: pin,
-          updatedAt: state.updatedAt || Date.now(),
-          data: state
-        })
+      const cleanData = JSON.parse(JSON.stringify(state));
+      await fbDb.collection('users').doc(currentUser.uid).set({
+        updatedAt: state.updatedAt || Date.now(),
+        email: currentUser.email || '',
+        data: cleanData
       });
-      await parseGasResponse(resp, 'kirim ke cloud');
       lastSyncError = '';
       syncConfig.lastSyncedAt = Date.now();
       saveSyncConfig();
-      if (!silent) showToast('Data berhasil dikirim ke Google Sheets!');
-      if (currentTab === 'schedule') renderAll();
+      if (!silent) showToast('Data tersimpan ke database online!');
       return true;
     } catch (err) {
-      lastSyncError = formatSyncFetchError(err);
-      if (!silent) showToast('Gagal kirim cloud: ' + lastSyncError, 'error');
-      if (currentTab === 'schedule') renderAll();
+      lastSyncError = err.message || 'Gagal menyimpan ke database online';
+      if (!silent) showToast('Gagal simpan data: ' + lastSyncError, 'error');
       return false;
     } finally {
       isSyncing = false;
@@ -723,14 +754,13 @@ function jsonOut(obj) {
       syncConfig.lastSyncedAt = Date.now();
       saveSyncConfig();
       renderAll();
-      if (!silent) showToast('Data terbaru dari perangkat lain berhasil ditarik!');
+      if (!silent) showToast('Data terbaru dari database online berhasil dimuat!');
     } else if (localTime > cloudTime) {
       await pushToCloud(silent);
     } else {
       syncConfig.lastSyncedAt = Date.now();
       saveSyncConfig();
-      if (!silent) showToast('Data HP & komputer sudah sinkron!');
-      if (currentTab === 'schedule') renderAll();
+      if (!silent) showToast('Data sudah sinkron dengan database online!');
     }
   }
 
@@ -894,7 +924,7 @@ function jsonOut(obj) {
 
     window.addEventListener('online', () => {
       updateOnlineBadge();
-      if (syncConfig.url && syncConfig.pin && syncConfig.autoSync) smartSyncWithCloud(true);
+      if (currentUser && fbDb && syncConfig.autoSync !== false) smartSyncWithCloud(true);
     });
     window.addEventListener('offline', () => {
       updateOnlineBadge();
@@ -5040,7 +5070,8 @@ function jsonOut(obj) {
     const nextKey = `${nextYM.year}-${pad2(nextYM.month)}`;
     const nextPd = getPaydayForMonth(nextYM.year, nextYM.month);
     const isNextOverride = Boolean(state.paydayOverrides[nextKey]);
-    const isSyncReady = Boolean(syncConfig.url && syncConfig.pin);
+    const fbConfigured = isFirebaseConfigured();
+    const loggedIn = Boolean(currentUser);
     const lastSyncLabel = formatDateTimeID(syncConfig.lastSyncedAt);
 
     openModal(`
@@ -5050,7 +5081,42 @@ function jsonOut(obj) {
           <button type="button" id="modal-close-x" class="btn btn-ghost btn-icon" aria-label="Tutup">✕</button>
         </div>
 
-        <!-- 1. Jadwal Gajian -->
+        <!-- 1. Akun Google & Database Online -->
+        <div class="settings-section">
+          <div class="row-between" style="flex-wrap:wrap; gap:6px;">
+            <div class="row-wrap" style="gap:6px; align-items:center;">
+              <span class="font-bold text-sm">Akun Google &amp; Database Online</span>
+              <span class="badge ${loggedIn ? (lastSyncError ? 'badge-warning' : 'badge-success') : 'badge-neutral'}">${loggedIn ? (lastSyncError ? 'Perlu Dicek' : 'Terhubung') : 'Lokal'}</span>
+            </div>
+            ${loggedIn ? `<span class="text-xs muted">${esc(currentUser.email || '')}</span>` : ''}
+          </div>
+
+          ${loggedIn ? `
+            <div class="text-xs muted">Data otomatis tersimpan &amp; sinkron per akun Google (terakhir: ${esc(lastSyncLabel)}).</div>
+            <div class="row-wrap" style="gap:6px;">
+              <button type="button" id="btn-fb-sync-now" class="btn btn-primary btn-sm">Sinkronkan Sekarang</button>
+              <button type="button" id="btn-fb-pull-now" class="btn btn-secondary btn-sm">Tarik dari Database</button>
+              <button type="button" id="btn-fb-logout" class="btn btn-danger-ghost btn-sm">Keluar</button>
+            </div>
+          ` : (fbConfigured ? `
+            <div class="text-xs muted">Masuk dengan akun Google Anda agar data tersimpan aman di database online dan sinkron di semua perangkat.</div>
+            <div class="row-wrap" style="gap:6px;">
+              <button type="button" id="btn-fb-login" class="btn btn-primary btn-sm">Masuk dengan Google</button>
+            </div>
+          ` : `
+            <div class="text-xs muted">Tempel <code>firebaseConfig</code> dari Firebase Console (1x saja untuk menghubungkan Login Google &amp; Firestore):</div>
+            <form id="form-fb-config" class="stack-xs">
+              <textarea id="fb-config-input" rows="3" class="input input-sm" style="font-family:monospace; font-size:11px;" placeholder='{ apiKey: "...", authDomain: "...", projectId: "...", ... }'></textarea>
+              <div class="row-between" style="flex-wrap:wrap; gap:6px;">
+                <span class="text-xs muted">Firebase Console → Project Settings → Your Apps</span>
+                <button type="submit" class="btn btn-primary btn-sm">Simpan &amp; Aktifkan</button>
+              </div>
+            </form>
+          `)}
+          ${lastSyncError ? `<div class="text-xs text-error"><strong>Error:</strong> ${esc(lastSyncError)}</div>` : ''}
+        </div>
+
+        <!-- 2. Jadwal Gajian -->
         <div class="settings-section">
           <div>
             <div class="font-bold text-sm">Jadwal Gajian Berikutnya</div>
@@ -5066,56 +5132,19 @@ function jsonOut(obj) {
           </form>
         </div>
 
-        <!-- 2. Koneksi Google Sheets -->
+        <!-- 3. Import & Backup Data (.JSON) -->
         <div class="settings-section">
           <div class="row-between" style="flex-wrap:wrap; gap:6px;">
-            <div class="row-wrap" style="gap:6px; align-items:center;">
-              <span class="font-bold text-sm">Koneksi Google Sheets</span>
-              <span class="badge ${isSyncReady ? (lastSyncError ? 'badge-warning' : 'badge-success') : 'badge-neutral'}">${isSyncReady ? (lastSyncError ? 'Perlu Dicek' : 'Terhubung') : 'Belum Diatur'}</span>
-            </div>
-            <button type="button" id="btn-show-sync-guide" class="btn btn-ghost btn-sm">Panduan Script</button>
-          </div>
-          <form id="form-sync-config" class="stack-xs">
-            <div class="two-col" style="gap:8px;">
-              <div class="stack-xs">
-                <label for="sync-url" class="text-xs muted font-bold">URL Web App Script</label>
-                <input id="sync-url" type="url" class="input input-sm" value="${esc(syncConfig.url)}" placeholder="https://script.google.com/macros/s/.../exec" />
-              </div>
-              <div class="stack-xs">
-                <label for="sync-pin" class="text-xs muted font-bold">PIN Rahasia</label>
-                <input id="sync-pin" type="password" class="input input-sm" value="${esc(syncConfig.pin)}" placeholder="Misal: 1234" />
-              </div>
-            </div>
-            <label class="row text-xs" style="cursor:pointer; margin-top:2px;">
-              <input id="sync-auto" type="checkbox" ${syncConfig.autoSync ? 'checked' : ''} />
-              <span><strong>Auto-Sync</strong> (terakhir: ${esc(lastSyncLabel)})</span>
-            </label>
-            <div class="row-wrap" style="gap:6px; margin-top:4px;">
-              <button type="submit" class="btn btn-primary btn-sm">Simpan &amp; Sync</button>
-              ${isSyncReady ? `
-                <button type="button" id="btn-sync-push" class="btn btn-secondary btn-sm">Kirim ke Cloud</button>
-                <button type="button" id="btn-sync-pull" class="btn btn-secondary btn-sm">Tarik dari Cloud</button>
-                <button type="button" id="btn-copy-sync-code" class="btn btn-ghost btn-sm">Salin Kode</button>
-              ` : `
-                <button type="button" id="btn-paste-sync-code" class="btn btn-ghost btn-sm">Tempel Kode</button>
-              `}
-            </div>
-          </form>
-          ${lastSyncError ? `<div class="text-xs text-error"><strong>Error:</strong> ${esc(lastSyncError)}</div>` : ''}
-        </div>
-
-        <!-- 3. Backup & Data -->
-        <div class="settings-section">
-          <div class="row-between" style="flex-wrap:wrap; gap:6px;">
-            <span class="font-bold text-sm">Backup &amp; Data</span>
+            <span class="font-bold text-sm">Import &amp; Backup Data (.JSON)</span>
             <span class="text-xs muted">${esc(swStatusText)}</span>
           </div>
+          <div class="text-xs muted">Punya data lama dari Google Sheets atau backup <code>.json</code>? Impor di sini untuk langsung masuk ke database Anda.</div>
           <div class="row-wrap" style="gap:6px;">
-            <button type="button" id="btn-export-json" class="btn btn-secondary btn-sm">Unduh Backup (.JSON)</button>
-            <label class="btn btn-secondary btn-sm" style="cursor:pointer;">
-              Pulihkan (.JSON)
+            <label class="btn btn-primary btn-sm" style="cursor:pointer;">
+              Import Data (.JSON)
               <input id="input-import-json" type="file" accept=".json,application/json" class="hidden" />
             </label>
+            <button type="button" id="btn-export-json" class="btn btn-secondary btn-sm">Unduh Backup (.JSON)</button>
             <button type="button" id="btn-export-csv" class="btn btn-secondary btn-sm">Ekspor (.CSV)</button>
           </div>
           <div class="row-between" style="padding-top:4px;">
@@ -6774,60 +6803,49 @@ function jsonOut(obj) {
       renderAll();
       if (opts.inModal) openSettingsModal();
     };
-    // Cloud Sync events
-    document.getElementById('btn-show-sync-guide')?.addEventListener('click', openSyncGuideModal);
-    document.getElementById('form-sync-config')?.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      syncConfig.url = normalizeSyncUrl(document.getElementById('sync-url').value);
-      syncConfig.pin = document.getElementById('sync-pin').value.trim();
-      syncConfig.autoSync = document.getElementById('sync-auto').checked;
-      saveSyncConfig();
-      if (syncConfig.url && syncConfig.pin) {
-        await smartSyncWithCloud(false);
-        if (opts.inModal) openSettingsModal();
-      } else {
-        showToast('Konfigurasi Cloud Sync dihapus.');
-        refreshAfter();
-      }
+    // Google Login & Firestore DB events
+    document.getElementById('btn-fb-login')?.addEventListener('click', async () => {
+      await signInWithGoogle();
+      if (opts.inModal) openSettingsModal();
     });
-    document.getElementById('btn-sync-push')?.addEventListener('click', () => pushToCloud(false));
-    document.getElementById('btn-sync-pull')?.addEventListener('click', async () => {
+    document.getElementById('btn-fb-logout')?.addEventListener('click', async () => {
+      await signOutGoogle();
+      if (opts.inModal) openSettingsModal();
+    });
+    document.getElementById('btn-fb-sync-now')?.addEventListener('click', async () => {
+      await smartSyncWithCloud(false);
+      if (opts.inModal) openSettingsModal();
+    });
+    document.getElementById('btn-fb-pull-now')?.addEventListener('click', async () => {
       const cloud = await pullFromCloud(false);
       if (cloud && cloud.data) {
-        if (!confirm('Timpa data lokal di perangkat ini dengan data dari Google Sheets?')) return;
+        if (!confirm('Timpa data lokal di perangkat ini dengan data dari database online?')) return;
         state = { ...createEmptyState(), ...cloud.data };
+        ensureWallets();
+        cleanupImportedMyBCADescriptions();
         try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
         syncConfig.lastSyncedAt = Date.now();
         saveSyncConfig();
-        showToast('Data dari Google Sheets berhasil dimuat!');
+        showToast('Data dari database online berhasil dimuat!');
         refreshAfter();
       } else if (cloud && !cloud.data) {
-        showToast('Google Sheet masih kosong — klik "Kirim ke Cloud" dulu dari perangkat utama.', 'warning');
+        showToast('Database online untuk akun ini masih kosong — klik "Sinkronkan Sekarang" untuk mengunggah data lokal.', 'warning');
       }
     });
-    document.getElementById('btn-copy-sync-code')?.addEventListener('click', async () => {
-      const code = btoa(unescape(encodeURIComponent(JSON.stringify({ url: syncConfig.url, pin: syncConfig.pin }))));
-      try {
-        await navigator.clipboard.writeText(code);
-        showToast('Kode sambungan disalin! Tempel di HP/PC lain lewat tombol "Tempel Kode".');
-      } catch (e) {
-        prompt('Salin kode sambungan ini lalu tempel di perangkat lain:', code);
+    document.getElementById('form-fb-config')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const raw = document.getElementById('fb-config-input')?.value || '';
+      const cfg = parseFirebaseConfigInput(raw);
+      if (!cfg) {
+        showToast('Format firebaseConfig tidak valid. Pastikan ada apiKey dan projectId.', 'error');
+        return;
       }
-    });
-    document.getElementById('btn-paste-sync-code')?.addEventListener('click', async () => {
-      const raw = prompt('Tempel Kode Sambungan yang disalin dari perangkat lain:');
-      if (!raw) return;
-      try {
-        const parsed = JSON.parse(decodeURIComponent(escape(atob(raw.trim()))));
-        if (!parsed.url || !parsed.pin) throw new Error('Kode tidak lengkap');
-        syncConfig.url = parsed.url;
-        syncConfig.pin = parsed.pin;
-        syncConfig.autoSync = true;
-        saveSyncConfig();
-        await smartSyncWithCloud(false);
-        refreshAfter();
-      } catch (e) {
-        showToast('Kode sambungan tidak valid.', 'error');
+      try { localStorage.setItem(FIREBASE_CFG_STORAGE_KEY, JSON.stringify(cfg)); } catch (err) {}
+      if (initFirebase()) {
+        showToast('Firebase terhubung! Silakan klik Masuk dengan Google.');
+        if (opts.inModal) openSettingsModal();
+      } else {
+        showToast('Gagal mengaktifkan Firebase: ' + (lastSyncError || 'cek konfigurasi'), 'error');
       }
     });
 
@@ -6871,14 +6889,24 @@ function jsonOut(obj) {
       const reader = new FileReader();
       reader.onload = (ev) => {
         try {
-          const data = JSON.parse(String(ev.target.result || ''));
-          if (!Array.isArray(data.transactions)) throw new Error('Format tidak valid');
-          state = { ...createEmptyState(), ...data };
-          saveState();
-          showToast('Backup berhasil dipulihkan!');
+          const parsed = JSON.parse(String(ev.target.result || ''));
+          const data = (parsed && parsed.data && Array.isArray(parsed.data.transactions)) ? parsed.data : parsed;
+          if (!data || !Array.isArray(data.transactions)) throw new Error('Format JSON tidak valid');
+          state = {
+            ...createEmptyState(),
+            ...data,
+            savingsGoals: Array.isArray(data.savingsGoals) ? data.savingsGoals : [],
+            debts: Array.isArray(data.debts) ? data.debts : [],
+            wallets: Array.isArray(data.wallets) && data.wallets.length ? data.wallets : createDefaultWallets(),
+            descriptionRules: Array.isArray(data.descriptionRules) ? data.descriptionRules : []
+          };
+          ensureWallets();
+          cleanupImportedMyBCADescriptions();
+          saveState(true);
+          showToast(`Berhasil mengimpor ${state.transactions.length} transaksi!`);
           refreshAfter();
         } catch (err) {
-          showToast('Gagal memulihkan JSON: ' + err.message, 'error');
+          showToast('Gagal mengimpor JSON: ' + err.message, 'error');
         }
       };
       reader.readAsText(f);
@@ -6888,7 +6916,7 @@ function jsonOut(obj) {
       const header = ['Tanggal', 'Tipe', 'Kategori', 'Keterangan', 'Nominal', 'Sumber'];
       const rows = txs.map(t => {
         const cat = getCategoryById(t.categoryId, t.type);
-        const typeLabel = t.type === 'income' ? 'Pemasukan (CR)' : (t.type === 'savings' ? 'Tabungan (Achievement)' : 'Pengeluaran (DB)');
+        const typeLabel = t.type === 'income' ? 'Pemasukan (CR)' : (t.type === 'savings' ? 'Tabungan (Achievement)' : (t.type === 'debt' ? 'Cicilan' : 'Pengeluaran (DB)'));
         return [formatDateID(t.date), typeLabel, cat ? cat.name : (t.type === 'savings' ? 'Tabungan Umum' : 'Belum Dikategorikan'), `"${String(t.description || '').replace(/"/g, '""')}"`, t.amount, t.source || 'manual'].join(',');
       });
       const blob = new Blob([[header.join(','), ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' });
@@ -7437,11 +7465,12 @@ function jsonOut(obj) {
   registerPWA();
   renderAll();
   startDockChatTypewriter();
+  initFirebase();
 
-  // Auto-pull latest data on boot if Cloud Sync is configured & online
-  if (syncConfig.url && syncConfig.pin && syncConfig.autoSync && navigator.onLine) {
-    smartSyncWithCloud(true);
-  }
+  document.getElementById('btn-auth-header')?.addEventListener('click', () => {
+    if (currentUser) openSettingsModal();
+    else signInWithGoogle();
+  });
 
   window.__gajianFlow = { parseMyBCAMutasi, parseMyBCATwoColumnOCR, cleanBCADescription, parseIndonesianChat, processChatMessage, getPaydayForMonth, getState: () => state };
 })();
