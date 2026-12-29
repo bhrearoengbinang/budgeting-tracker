@@ -1,0 +1,6 @@
+{
+  "projects": {
+    "default": "autonomous-case-v4flp",
+    "production": "autonomous-case-v4flp"
+  }
+}

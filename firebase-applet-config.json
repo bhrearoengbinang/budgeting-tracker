@@ -1,0 +1,11 @@
+{
+  "apiKey": "AIzaSyDLJDq-hYqUo-voOrNgt-L2QDgeBUo99Lc",
+  "appId": "1:164035598966:web:4cfd57b1342cb3e5769d57",
+  "authDomain": "autonomous-case-v4flp.firebaseapp.com",
+  "messagingSenderId": "164035598966",
+  "projectId": "autonomous-case-v4flp",
+  "projectNumber": "164035598966",
+  "storageBucket": "autonomous-case-v4flp.firebasestorage.app",
+  "version": "2",
+  "firestoreDatabaseId": "budgeting-tracker-db"
+}

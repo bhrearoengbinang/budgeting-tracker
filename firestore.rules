@@ -1,0 +1,116 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following data structures
+// for the GajianFlow Budgeting Tracker PWA:
+//
+// Collection: /users/{userId}
+// Document ID: {userId} — Firebase Auth UID of the document owner
+// Fields (all required; no extraneous fields allowed):
+//   - updatedAt: number (required, >= 0) — Epoch milliseconds timestamp
+//                of the latest budgeting state update.
+//   - email:     string (required, length <= 320) — Verified Firebase Auth
+//                email matching request.auth.token.email, or empty string ''.
+//   - data:      map (required, keys().size() <= 30) — Complete per-user
+//                GajianFlow budgeting state snapshot (wallets, categories,
+//                cycleBudgets, transactions, savingsGoals, debts,
+//                paydayOverrides, descriptionRules, updatedAt).
+//
+// No subcollections, no other collections, no admin roles, and no
+// public or shared documents exist in this application.
+//
+// ===============================================================
+// Access Matrix
+// ===============================================================
+//
+// | Path             | Unauthenticated | Signed-in Non-Owner | Signed-in Owner (`uid == userId`) |
+// |------------------|-----------------|---------------------|-----------------------------------|
+// | /users/{userId}  |                 |                     |                                   |
+// |   get            | DENY            | DENY                | ALLOW                             |
+// |   list           | DENY            | DENY                | DENY                              |
+// |   create         | DENY            | DENY                | ALLOW (with schema validation)    |
+// |   update         | DENY            | DENY                | ALLOW (with schema validation)    |
+// |   delete         | DENY            | DENY                | ALLOW                             |
+// | /{document=**}   | DENY            | DENY                | DENY                              |
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the request comes from an authenticated Firebase user
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated user owns the path-scoped resource
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Verify all required top-level fields are present
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Verify no extraneous top-level fields are present
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Validate email field: must be empty string or match verified auth token email
+    function isValidEmailField(email) {
+      return email is string &&
+             email.size() <= 320 &&
+             (email == '' ||
+              ('email_verified' in request.auth.token &&
+               request.auth.token.email_verified == true &&
+               'email' in request.auth.token &&
+               email == request.auth.token.email));
+    }
+
+    // Validate the budgeting state snapshot map
+    function isValidBudgetData(budgetData) {
+      return budgetData is map &&
+             budgetData.keys().size() <= 30;
+    }
+
+    // ===============================================================
+    // Domain Validators (used in BOTH create and update)
+    // ===============================================================
+
+    function isValidUserBackup(docData) {
+      return hasRequiredFields(['updatedAt', 'email', 'data']) &&
+             hasOnlyAllowedFields(['updatedAt', 'email', 'data']) &&
+             docData.updatedAt is number &&
+             docData.updatedAt >= 0 &&
+             isValidEmailField(docData.email) &&
+             isValidBudgetData(docData.data);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Private per-user budgeting backup documents (contains PII: email & financial data)
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) && isValidUserBackup(request.resource.data);
+      allow update: if isOwner(userId) && isValidUserBackup(request.resource.data);
+      allow delete: if isOwner(userId);
+    }
+
+    // Default deny for all other collections and subcollections
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

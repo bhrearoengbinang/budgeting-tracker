@@ -457,12 +457,13 @@ function jsonOut(obj) {
   }
 
   const DEFAULT_FIREBASE_CONFIG = {
-    apiKey: '',
-    authDomain: '',
-    projectId: '',
-    storageBucket: '',
-    messagingSenderId: '',
-    appId: ''
+    apiKey: 'AIzaSyDLJDq-hYqUo-voOrNgt-L2QDgeBUo99Lc',
+    authDomain: 'autonomous-case-v4flp.firebaseapp.com',
+    projectId: 'autonomous-case-v4flp',
+    storageBucket: 'autonomous-case-v4flp.firebasestorage.app',
+    messagingSenderId: '164035598966',
+    appId: '1:164035598966:web:4cfd57b1342cb3e5769d57',
+    firestoreDatabaseId: 'budgeting-tracker-db'
   };
   const FIREBASE_CFG_STORAGE_KEY = 'gajianflow_firebase_cfg_v1';
 
@@ -474,6 +475,7 @@ function jsonOut(obj) {
   let fbApp = null;
   let fbAuth = null;
   let fbDb = null;
+  let fbAuthUnsub = null;
   let currentUser = null;
 
   function getFirebaseConfig() {
@@ -499,7 +501,7 @@ function jsonOut(obj) {
       const obj = JSON.parse(raw);
       if (obj && obj.apiKey && obj.projectId) return obj;
     } catch (e) {}
-    const keys = ['apiKey', 'authDomain', 'projectId', 'storageBucket', 'messagingSenderId', 'appId'];
+    const keys = ['apiKey', 'authDomain', 'projectId', 'storageBucket', 'messagingSenderId', 'appId', 'firestoreDatabaseId'];
     const out = {};
     for (const k of keys) {
       const m = raw.match(new RegExp(k + '\\s*:\\s*["\']([^"\']+)["\']'));
@@ -574,21 +576,51 @@ function jsonOut(obj) {
   // =========================================================================
   // 4. GOOGLE LOGIN + FIRESTORE ONLINE DATABASE
   // =========================================================================
+  function logFirestoreError(error, operationType, path) {
+    const u = fbAuth ? fbAuth.currentUser : currentUser;
+    const errInfo = {
+      error: error instanceof Error ? error.message : String(error),
+      operationType,
+      path,
+      authInfo: {
+        userId: u ? u.uid : null,
+        email: u ? u.email : null,
+        emailVerified: u ? u.emailVerified : null,
+        isAnonymous: u ? u.isAnonymous : null,
+        tenantId: u ? u.tenantId : null,
+        providerInfo: u && Array.isArray(u.providerData)
+          ? u.providerData.map((p) => ({ providerId: p.providerId, email: p.email }))
+          : []
+      }
+    };
+    console.error('Firestore Error:', JSON.stringify(errInfo));
+    return errInfo;
+  }
+
   function initFirebase() {
     const cfg = getFirebaseConfig();
-    if (!cfg || typeof firebase === 'undefined') {
+    const sdk = window.__fbSdk;
+    if (!cfg || !sdk) {
+      if (cfg && !sdk) {
+        window.__onFirebaseSdkReady = () => {
+          initFirebase();
+        };
+      }
       updateSyncIndicators();
       return false;
     }
     try {
-      if (!firebase.apps.length) {
-        fbApp = firebase.initializeApp(cfg);
-      } else {
-        fbApp = firebase.app();
+      const existingApps = sdk.getApps();
+      fbApp = existingApps.length ? sdk.getApp() : sdk.initializeApp(cfg);
+      fbAuth = sdk.getAuth(fbApp);
+      fbDb = cfg.firestoreDatabaseId
+        ? sdk.getFirestore(fbApp, cfg.firestoreDatabaseId)
+        : sdk.getFirestore(fbApp);
+      if (typeof fbAuthUnsub === 'function') {
+        fbAuthUnsub();
+        fbAuthUnsub = null;
       }
-      fbAuth = firebase.auth();
-      fbDb = firebase.firestore();
-      fbAuth.onAuthStateChanged((user) => {
+      fbAuthUnsub = sdk.onAuthStateChanged(fbAuth, (user) => {
         currentUser = user || null;
         lastSyncError = '';
         updateSyncIndicators();
@@ -605,20 +637,33 @@ function jsonOut(obj) {
   }
 
   async function signInWithGoogle() {
-    if (!fbAuth && !initFirebase()) {
-      openSettingsModal();
-      showToast('Tempel konfigurasi Firebase terlebih dahulu di Pengaturan.', 'warning');
+    if (window.location.hostname === '127.0.0.1') {
+      const standaloneUrl = new URL(window.location.href);
+      standaloneUrl.hostname = 'localhost';
+      window.location.replace(standaloneUrl.toString());
       return;
     }
-    const provider = new firebase.auth.GoogleAuthProvider();
+    if (!fbAuth && !initFirebase()) {
+      if (!isFirebaseConfigured()) {
+        openSettingsModal();
+        showToast('Tempel konfigurasi Firebase terlebih dahulu di Pengaturan.', 'warning');
+      } else {
+        showToast('Firebase SDK belum siap (periksa koneksi internet lalu coba lagi).', 'warning');
+      }
+      return;
+    }
+    const sdk = window.__fbSdk;
+    const provider = new sdk.GoogleAuthProvider();
     try {
-      await fbAuth.signInWithPopup(provider);
+      await sdk.signInWithPopup(fbAuth, provider);
       showToast('Berhasil masuk dengan Google!');
     } catch (err) {
       const code = err && err.code ? err.code : '';
-      if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
-        await fbAuth.signInWithRedirect(provider);
-      } else if (code !== 'auth/popup-closed-by-user') {
+      if (code === 'auth/popup-blocked') {
+        lastSyncError = 'Popup login diblokir browser. Izinkan popup lalu coba lagi.';
+        showToast(lastSyncError, 'warning');
+        updateSyncIndicators();
+      } else if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
         lastSyncError = err.message || 'Gagal login Google';
         showToast('Gagal login Google: ' + lastSyncError, 'error');
         updateSyncIndicators();
@@ -627,9 +672,10 @@ function jsonOut(obj) {
   }
 
   async function signOutGoogle() {
-    if (!fbAuth) return;
+    const sdk = window.__fbSdk;
+    if (!fbAuth || !sdk) return;
     try {
-      await fbAuth.signOut();
+      await sdk.signOut(fbAuth);
       currentUser = null;
       lastSyncError = '';
       updateSyncIndicators();
@@ -681,7 +727,8 @@ function jsonOut(obj) {
   }
 
   async function pullFromCloud(silent = false) {
-    if (!currentUser || !fbDb) {
+    const sdk = window.__fbSdk;
+    if (!currentUser || !fbDb || !sdk) {
       if (!silent) showToast('Login Google terlebih dahulu untuk menarik database.', 'warning');
       return null;
     }
@@ -691,13 +738,15 @@ function jsonOut(obj) {
     }
     isSyncing = true;
     updateSyncIndicators();
+    const docPath = `users/${currentUser.uid}`;
     try {
-      const snap = await fbDb.collection('users').doc(currentUser.uid).get();
+      const snap = await sdk.getDoc(sdk.doc(fbDb, 'users', currentUser.uid));
       lastSyncError = '';
-      if (!snap.exists) return { updatedAt: 0, data: null };
+      if (!snap.exists()) return { updatedAt: 0, data: null };
       const docData = snap.data() || {};
       return { updatedAt: Number(docData.updatedAt) || 0, data: docData.data || null };
     } catch (err) {
+      logFirestoreError(err, 'get', docPath);
       lastSyncError = err.message || 'Gagal membaca database online';
       if (!silent) showToast('Gagal tarik data: ' + lastSyncError, 'error');
       return null;
@@ -708,7 +757,8 @@ function jsonOut(obj) {
   }
 
   async function pushToCloud(silent = false) {
-    if (!currentUser || !fbDb) {
+    const sdk = window.__fbSdk;
+    if (!currentUser || !fbDb || !sdk) {
       if (!silent) showToast('Login Google terlebih dahulu untuk menyimpan ke database online.', 'warning');
       return false;
     }
@@ -718,9 +768,10 @@ function jsonOut(obj) {
     }
     isSyncing = true;
     updateSyncIndicators();
+    const docPath = `users/${currentUser.uid}`;
     try {
       const cleanData = JSON.parse(JSON.stringify(state));
-      await fbDb.collection('users').doc(currentUser.uid).set({
+      await sdk.setDoc(sdk.doc(fbDb, 'users', currentUser.uid), {
         updatedAt: state.updatedAt || Date.now(),
         email: currentUser.email || '',
         data: cleanData
@@ -731,6 +782,7 @@ function jsonOut(obj) {
       if (!silent) showToast('Data tersimpan ke database online!');
       return true;
     } catch (err) {
+      logFirestoreError(err, 'write', docPath);
       lastSyncError = err.message || 'Gagal menyimpan ke database online';
       if (!silent) showToast('Gagal simpan data: ' + lastSyncError, 'error');
       return false;

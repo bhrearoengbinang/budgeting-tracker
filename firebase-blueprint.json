@@ -1,0 +1,31 @@
+{
+  "entities": {
+    "UserBudgetBackup": {
+      "title": "User Budget Backup",
+      "description": "Per-user encrypted-at-rest cloud sync snapshot for GajianFlow budgeting state stored under /users/{userId}.",
+      "type": "object",
+      "properties": {
+        "updatedAt": {
+          "type": "number",
+          "description": "Epoch milliseconds timestamp when the state was last updated."
+        },
+        "email": {
+          "type": "string",
+          "description": "Authenticated Google account email (or empty string if unavailable).",
+          "maxLength": 320
+        },
+        "data": {
+          "type": "object",
+          "description": "Complete GajianFlow budgeting state (wallets, categories, cycleBudgets, transactions, savingsGoals, debts, paydayOverrides, descriptionRules, settings)."
+        }
+      },
+      "required": ["updatedAt", "email", "data"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserBudgetBackup",
+      "description": "Private per-user budgeting backup document; readable and writable only by the authenticated owner (request.auth.uid == userId)."
+    }
+  }
+}

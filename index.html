@@ -155,9 +155,29 @@
   <!-- Toast Root -->
   <div id="toast-root" class="toast-root"></div>
 
-  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
-  <script src="./app.js"></script>
+  <script type="module">
+    import { initializeApp, getApps, getApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
+    import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
+    import { getFirestore, doc, getDoc, setDoc } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
+
+    window.__fbSdk = {
+      initializeApp,
+      getApps,
+      getApp,
+      getAuth,
+      GoogleAuthProvider,
+      signInWithPopup,
+      signOut,
+      onAuthStateChanged,
+      getFirestore,
+      doc,
+      getDoc,
+      setDoc
+    };
+    if (typeof window.__onFirebaseSdkReady === 'function') {
+      window.__onFirebaseSdkReady();
+    }
+  </script>
+  <script defer src="./app.js"></script>
 </body>
 </html>
