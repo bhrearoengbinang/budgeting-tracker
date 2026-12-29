@@ -465,7 +465,9 @@ function jsonOut(obj) {
     appId: '1:164035598966:web:4cfd57b1342cb3e5769d57',
     firestoreDatabaseId: 'budgeting-tracker-db'
   };
+  const ADMIN_EMAIL = 'bhre.wij@gmail.com';
   const FIREBASE_CFG_STORAGE_KEY = 'gajianflow_firebase_cfg_v1';
+  const ACCESS_CACHE_KEY = 'gajianflow_access_email_v1';
 
   let state = createEmptyState();
   let syncConfig = { autoSync: true, lastSyncedAt: 0 };
@@ -477,6 +479,348 @@ function jsonOut(obj) {
   let fbDb = null;
   let fbAuthUnsub = null;
   let currentUser = null;
+  let accessState = 'checking'; // 'checking' | 'unauthenticated' | 'granted' | 'denied'
+  let allowedUsersCache = [];
+  let allowedUsersLoading = false;
+
+  function isCurrentUserAdmin() {
+    return Boolean(
+      currentUser &&
+      currentUser.email &&
+      currentUser.email.trim().toLowerCase() === ADMIN_EMAIL
+    );
+  }
+
+  function renderAuthGate() {
+    const gate = document.getElementById('auth-gate');
+    const card = document.getElementById('auth-gate-card');
+    if (!gate || !card) return;
+
+    if (accessState === 'granted') {
+      gate.classList.add('hidden');
+      return;
+    }
+    gate.classList.remove('hidden');
+
+    if (accessState === 'checking') {
+      card.innerHTML = `
+        <div class="auth-gate-icon tabular">25</div>
+        <div class="h2">GajianFlow</div>
+        <div class="text-sm muted">Memeriksa izin akses akun Anda...</div>
+      `;
+      return;
+    }
+
+    if (accessState === 'denied') {
+      const emailText = currentUser && currentUser.email ? currentUser.email : 'Akun tidak dikenal';
+      card.innerHTML = `
+        <div class="auth-gate-icon" style="background:var(--error, #dc2626);">!</div>
+        <div class="h2">Akses Ditolak</div>
+        <div><span class="auth-gate-email-pill">${esc(emailText)}</span></div>
+        <div class="text-sm muted">
+          Akun ini belum didaftarkan untuk menggunakan aplikasi. Hubungi admin (<strong>${esc(ADMIN_EMAIL)}</strong>) untuk mendapatkan izin akses.
+        </div>
+        <div class="row-wrap" style="justify-content:center; gap:8px; margin-top:4px;">
+          <button type="button" id="btn-gate-retry" class="btn btn-secondary btn-sm">Cek Ulang</button>
+          <button type="button" id="btn-gate-logout" class="btn btn-primary btn-sm">Ganti Akun / Keluar</button>
+        </div>
+      `;
+      document.getElementById('btn-gate-retry')?.addEventListener('click', () => {
+        if (currentUser) verifyUserAccess(currentUser);
+      });
+      document.getElementById('btn-gate-logout')?.addEventListener('click', () => signOutGoogle());
+      return;
+    }
+
+    // unauthenticated
+    card.innerHTML = `
+      <div class="auth-gate-icon tabular">25</div>
+      <div class="h2">Masuk ke GajianFlow</div>
+      <div class="text-sm muted">
+        Aplikasi ini bersifat privat dan hanya dapat digunakan oleh akun Google yang diizinkan oleh admin.
+      </div>
+      <button type="button" id="btn-gate-login" class="btn btn-primary" style="width:100%; justify-content:center;">
+        Masuk dengan Google
+      </button>
+      ${lastSyncError ? `<div class="text-xs text-error">${esc(lastSyncError)}</div>` : ''}
+    `;
+    document.getElementById('btn-gate-login')?.addEventListener('click', () => signInWithGoogle());
+  }
+
+  async function verifyUserAccess(user) {
+    if (!user) {
+      accessState = 'unauthenticated';
+      try { localStorage.removeItem(ACCESS_CACHE_KEY); } catch (e) {}
+      renderAuthGate();
+      return false;
+    }
+
+    const email = String(user.email || '').trim().toLowerCase();
+    if (!email) {
+      accessState = 'denied';
+      try { localStorage.removeItem(ACCESS_CACHE_KEY); } catch (e) {}
+      renderAuthGate();
+      return false;
+    }
+
+    // Single bootstrapped admin always has access
+    if (email === ADMIN_EMAIL) {
+      accessState = 'granted';
+      try { localStorage.setItem(ACCESS_CACHE_KEY, email); } catch (e) {}
+      renderAuthGate();
+      return true;
+    }
+
+    // Offline fallback only for previously verified account on this device
+    if (!navigator.onLine) {
+      let cached = '';
+      try { cached = localStorage.getItem(ACCESS_CACHE_KEY) || ''; } catch (e) {}
+      if (cached === email) {
+        accessState = 'granted';
+        renderAuthGate();
+        return true;
+      }
+      accessState = 'denied';
+      renderAuthGate();
+      return false;
+    }
+
+    accessState = 'checking';
+    renderAuthGate();
+    const sdk = window.__fbSdk;
+    try {
+      if (!fbDb || !sdk) throw new Error('Firestore belum siap');
+      const snap = await sdk.getDoc(sdk.doc(fbDb, 'allowed_users', email));
+      if (snap.exists()) {
+        accessState = 'granted';
+        try { localStorage.setItem(ACCESS_CACHE_KEY, email); } catch (e) {}
+        renderAuthGate();
+        return true;
+      }
+      accessState = 'denied';
+      try { localStorage.removeItem(ACCESS_CACHE_KEY); } catch (e) {}
+      renderAuthGate();
+      return false;
+    } catch (err) {
+      logFirestoreError(err, 'get', `allowed_users/${email}`);
+      accessState = 'denied';
+      try { localStorage.removeItem(ACCESS_CACHE_KEY); } catch (e) {}
+      renderAuthGate();
+      return false;
+    }
+  }
+
+  async function loadAllowedUsers() {
+    const sdk = window.__fbSdk;
+    if (!isCurrentUserAdmin() || !fbDb || !sdk) return [];
+    allowedUsersLoading = true;
+    renderAdminAllowedList();
+    try {
+      const snap = await sdk.getDocs(sdk.collection(fbDb, 'allowed_users'));
+      const list = [];
+      snap.forEach((d) => {
+        const val = d.data() || {};
+        list.push({
+          id: d.id,
+          email: val.email || d.id,
+          note: val.note || '',
+          addedAt: Number(val.addedAt) || 0
+        });
+      });
+      list.sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
+      allowedUsersCache = list;
+      return list;
+    } catch (err) {
+      logFirestoreError(err, 'list', 'allowed_users');
+      showToast('Gagal memuat daftar user: ' + (err.message || err), 'error');
+      return allowedUsersCache;
+    } finally {
+      allowedUsersLoading = false;
+      renderAdminAllowedList();
+    }
+  }
+
+  async function addAllowedUser(rawEmail, rawNote = '') {
+    const sdk = window.__fbSdk;
+    if (!isCurrentUserAdmin() || !fbDb || !sdk) {
+      showToast('Hanya admin yang dapat menambahkan user.', 'error');
+      return false;
+    }
+    const email = String(rawEmail || '').trim().toLowerCase();
+    const note = String(rawNote || '').trim().slice(0, 120);
+    if (!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(email) || email.length > 320) {
+      showToast('Format email Google tidak valid.', 'warning');
+      return false;
+    }
+    if (email === ADMIN_EMAIL) {
+      showToast('Akun admin utama sudah otomatis memiliki akses permanen.', 'warning');
+      return false;
+    }
+    try {
+      const existing = allowedUsersCache.find((u) => u.id === email);
+      await sdk.setDoc(sdk.doc(fbDb, 'allowed_users', email), {
+        email,
+        note,
+        addedBy: ADMIN_EMAIL,
+        addedAt: existing && existing.addedAt ? existing.addedAt : Date.now()
+      });
+      showToast(existing ? `Catatan akses untuk ${email} diperbarui.` : `Akses diberikan untuk ${email}.`);
+      await loadAllowedUsers();
+      return true;
+    } catch (err) {
+      logFirestoreError(err, 'write', `allowed_users/${email}`);
+      showToast('Gagal menambahkan user: ' + (err.message || err), 'error');
+      return false;
+    }
+  }
+
+  async function removeAllowedUser(emailKey) {
+    const sdk = window.__fbSdk;
+    if (!isCurrentUserAdmin() || !fbDb || !sdk) return false;
+    const key = String(emailKey || '').trim().toLowerCase();
+    if (!key || key === ADMIN_EMAIL) return false;
+    try {
+      await sdk.deleteDoc(sdk.doc(fbDb, 'allowed_users', key));
+      showToast(`Akses untuk ${key} dicabut.`);
+      await loadAllowedUsers();
+      return true;
+    } catch (err) {
+      logFirestoreError(err, 'delete', `allowed_users/${key}`);
+      showToast('Gagal mencabut akses: ' + (err.message || err), 'error');
+      return false;
+    }
+  }
+
+  function renderAdminAllowedList() {
+    const host = document.getElementById('admin-allowed-list');
+    if (!host) return;
+    if (allowedUsersLoading) {
+      host.innerHTML = `<div class="text-xs muted">Memuat daftar user...</div>`;
+      return;
+    }
+    const rows = [
+      `
+        <div class="admin-user-row">
+          <div class="admin-user-meta">
+            <span class="admin-user-email">${esc(ADMIN_EMAIL)}</span>
+            <span class="text-xs muted">Admin Utama (permanen)</span>
+          </div>
+          <span class="badge badge-primary">Admin</span>
+        </div>
+      `,
+      ...allowedUsersCache.map((u) => `
+        <div class="admin-user-row">
+          <div class="admin-user-meta">
+            <span class="admin-user-email">${esc(u.email)}</span>
+            <span class="text-xs muted">${u.note ? esc(u.note) + ' • ' : ''}Ditambahkan ${esc(formatDateTimeID(u.addedAt))}</span>
+          </div>
+          <button type="button" class="btn btn-danger-ghost btn-sm" data-remove-allowed="${esc(u.id)}">Cabut</button>
+        </div>
+      `)
+    ];
+    host.innerHTML = rows.join('');
+    host.querySelectorAll('[data-remove-allowed]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const target = btn.getAttribute('data-remove-allowed');
+        if (!target) return;
+        if (!confirm(`Cabut izin akses untuk ${target}?`)) return;
+        await removeAllowedUser(target);
+      });
+    });
+  }
+
+  function parseGajianFlowCSV(csvText) {
+    const text = String(csvText || '').replace(/^\uFEFF/, '');
+    const rows = [];
+    let row = [];
+    let field = '';
+    let inQuotes = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (inQuotes) {
+        if (ch === '"') {
+          if (text[i + 1] === '"') {
+            field += '"';
+            i++;
+          } else {
+            inQuotes = false;
+          }
+        } else {
+          field += ch;
+        }
+      } else if (ch === '"') {
+        inQuotes = true;
+      } else if (ch === ',') {
+        row.push(field);
+        field = '';
+      } else if (ch === '\r') {
+        if (text[i + 1] === '\n') i++;
+        row.push(field);
+        rows.push(row);
+        row = [];
+        field = '';
+      } else if (ch === '\n') {
+        row.push(field);
+        rows.push(row);
+        row = [];
+        field = '';
+      } else {
+        field += ch;
+      }
+    }
+    if (field.length > 0 || row.length > 0) {
+      row.push(field);
+      rows.push(row);
+    }
+
+    // Reconstruct chunked JSON from Column A (GajianFlowData sheet format: A1..An = JSON chunks, B1 = updatedAt, C1 = chunkCount)
+    const colA = rows.map((r) => (r[0] || '')).filter((c) => c.length > 0);
+    if (!colA.length) throw new Error('File CSV kosong atau tidak berisi data GajianFlowData.');
+    const joined = colA.join('').trim();
+    return JSON.parse(joined);
+  }
+
+  function applyImportedStateData(parsed) {
+    const data = (parsed && parsed.data && Array.isArray(parsed.data.transactions)) ? parsed.data : parsed;
+    if (!data || !Array.isArray(data.transactions)) {
+      throw new Error('Format data tidak valid (tidak ditemukan daftar transaksi).');
+    }
+    state = {
+      ...createEmptyState(),
+      ...data,
+      savingsGoals: Array.isArray(data.savingsGoals) ? data.savingsGoals : [],
+      debts: Array.isArray(data.debts) ? data.debts : [],
+      wallets: Array.isArray(data.wallets) && data.wallets.length ? data.wallets : createDefaultWallets(),
+      descriptionRules: Array.isArray(data.descriptionRules) ? data.descriptionRules : []
+    };
+    ensureWallets();
+    cleanupImportedMyBCADescriptions();
+    saveState(true);
+    return state.transactions.length;
+  }
+
+  async function importFromAppsScript(rawUrl, rawPin) {
+    const url = String(rawUrl || '').trim().replace(/^["']+|["']+$/g, '');
+    const pin = String(rawPin || '').trim();
+    if (!url || !/^https:\/\//i.test(url)) {
+      throw new Error('Isi URL Web App Apps Script yang diawali https:// dan berakhiran /exec.');
+    }
+    if (url.includes('docs.google.com/spreadsheets')) {
+      throw new Error('Itu URL Google Sheet, bukan URL Web App Apps Script (/exec). Untuk file Sheet langsung, pilih File → Download → CSV lalu unggah lewat tombol Import.');
+    }
+    if (!pin) throw new Error('Isi PIN rahasia Apps Script lama terlebih dahulu.');
+
+    const sep = url.includes('?') ? '&' : '?';
+    const resp = await fetch(`${url}${sep}pin=${encodeURIComponent(pin)}`, { method: 'GET', cache: 'no-store' });
+    const text = (await resp.text() || '').trim();
+    if (!text.startsWith('{')) {
+      throw new Error('Respons Apps Script bukan JSON valid. Pastikan URL berakhiran /exec dan akses "Anyone".');
+    }
+    const json = JSON.parse(text);
+    if (!json.ok) throw new Error(json.error || 'Gagal menarik data dari Apps Script.');
+    if (!json.data) throw new Error('Database Google Sheets kosong.');
+    return applyImportedStateData(json.data);
+  }
 
   function getFirebaseConfig() {
     try {
@@ -567,7 +911,7 @@ function jsonOut(obj) {
     } catch (e) {
       console.warn('Gagal menyimpan localStorage:', e);
     }
-    if (triggerCloud && currentUser && fbDb && syncConfig.autoSync !== false && navigator.onLine) {
+    if (triggerCloud && accessState === 'granted' && currentUser && fbDb && syncConfig.autoSync !== false && navigator.onLine) {
       clearTimeout(syncTimer);
       syncTimer = setTimeout(() => { pushToCloud(true); }, 1200);
     }
@@ -598,6 +942,7 @@ function jsonOut(obj) {
   }
 
   function initFirebase() {
+    renderAuthGate();
     const cfg = getFirebaseConfig();
     const sdk = window.__fbSdk;
     if (!cfg || !sdk) {
@@ -620,17 +965,20 @@ function jsonOut(obj) {
         fbAuthUnsub();
         fbAuthUnsub = null;
       }
-      fbAuthUnsub = sdk.onAuthStateChanged(fbAuth, (user) => {
+      fbAuthUnsub = sdk.onAuthStateChanged(fbAuth, async (user) => {
         currentUser = user || null;
         lastSyncError = '';
+        const allowed = await verifyUserAccess(currentUser);
         updateSyncIndicators();
-        if (currentUser && navigator.onLine) {
+        if (allowed && currentUser && navigator.onLine) {
           smartSyncWithCloud(true);
         }
       });
       return true;
     } catch (e) {
       lastSyncError = e.message || 'Gagal memuat Firebase';
+      accessState = 'unauthenticated';
+      renderAuthGate();
       updateSyncIndicators();
       return false;
     }
@@ -656,16 +1004,17 @@ function jsonOut(obj) {
     const provider = new sdk.GoogleAuthProvider();
     try {
       await sdk.signInWithPopup(fbAuth, provider);
-      showToast('Berhasil masuk dengan Google!');
     } catch (err) {
       const code = err && err.code ? err.code : '';
       if (code === 'auth/popup-blocked') {
         lastSyncError = 'Popup login diblokir browser. Izinkan popup lalu coba lagi.';
         showToast(lastSyncError, 'warning');
+        renderAuthGate();
         updateSyncIndicators();
       } else if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
         lastSyncError = err.message || 'Gagal login Google';
         showToast('Gagal login Google: ' + lastSyncError, 'error');
+        renderAuthGate();
         updateSyncIndicators();
       }
     }
@@ -677,7 +1026,11 @@ function jsonOut(obj) {
     try {
       await sdk.signOut(fbAuth);
       currentUser = null;
+      accessState = 'unauthenticated';
       lastSyncError = '';
+      try { localStorage.removeItem(ACCESS_CACHE_KEY); } catch (e) {}
+      closeModal();
+      renderAuthGate();
       updateSyncIndicators();
       showToast('Berhasil keluar dari akun Google.');
     } catch (err) {
@@ -689,12 +1042,13 @@ function jsonOut(obj) {
     const pill = document.getElementById('sync-status-pill');
     const syncBtn = document.getElementById('btn-sync-header');
     const authBtn = document.getElementById('btn-auth-header');
-    const loggedIn = Boolean(currentUser);
+    const loggedIn = Boolean(currentUser && accessState === 'granted');
 
     if (authBtn) {
       if (loggedIn) {
         const label = currentUser.displayName ? currentUser.displayName.split(' ')[0] : (currentUser.email || 'Akun').split('@')[0];
-        authBtn.innerHTML = `<span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:7px;height:7px;border-radius:999px;background:var(--success);"></span><span>${esc(label)}</span></span>`;
+        const roleTag = isCurrentUserAdmin() ? ' • Admin' : '';
+        authBtn.innerHTML = `<span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:7px;height:7px;border-radius:999px;background:var(--success);"></span><span>${esc(label)}${roleTag}</span></span>`;
         authBtn.title = `Masuk sebagai ${currentUser.email || label}`;
       } else {
         authBtn.innerHTML = `<span>Masuk Google</span>`;
@@ -728,8 +1082,8 @@ function jsonOut(obj) {
 
   async function pullFromCloud(silent = false) {
     const sdk = window.__fbSdk;
-    if (!currentUser || !fbDb || !sdk) {
-      if (!silent) showToast('Login Google terlebih dahulu untuk menarik database.', 'warning');
+    if (accessState !== 'granted' || !currentUser || !fbDb || !sdk) {
+      if (!silent) showToast('Login Google dengan akun terdaftar terlebih dahulu.', 'warning');
       return null;
     }
     if (!navigator.onLine) {
@@ -758,8 +1112,8 @@ function jsonOut(obj) {
 
   async function pushToCloud(silent = false) {
     const sdk = window.__fbSdk;
-    if (!currentUser || !fbDb || !sdk) {
-      if (!silent) showToast('Login Google terlebih dahulu untuk menyimpan ke database online.', 'warning');
+    if (accessState !== 'granted' || !currentUser || !fbDb || !sdk) {
+      if (!silent) showToast('Login Google dengan akun terdaftar terlebih dahulu.', 'warning');
       return false;
     }
     if (!navigator.onLine) {
@@ -5139,6 +5493,7 @@ function jsonOut(obj) {
             <div class="row-wrap" style="gap:6px; align-items:center;">
               <span class="font-bold text-sm">Akun Google &amp; Database Online</span>
               <span class="badge ${loggedIn ? (lastSyncError ? 'badge-warning' : 'badge-success') : 'badge-neutral'}">${loggedIn ? (lastSyncError ? 'Perlu Dicek' : 'Terhubung') : 'Lokal'}</span>
+              ${isCurrentUserAdmin() ? `<span class="badge badge-primary">Admin</span>` : ''}
             </div>
             ${loggedIn ? `<span class="text-xs muted">${esc(currentUser.email || '')}</span>` : ''}
           </div>
@@ -5168,6 +5523,27 @@ function jsonOut(obj) {
           ${lastSyncError ? `<div class="text-xs text-error"><strong>Error:</strong> ${esc(lastSyncError)}</div>` : ''}
         </div>
 
+        ${isCurrentUserAdmin() ? `
+        <!-- 1b. Panel Admin — Kelola Akses User -->
+        <div class="settings-section">
+          <div class="row-between" style="flex-wrap:wrap; gap:6px;">
+            <span class="font-bold text-sm">Panel Admin — Kelola Akses User</span>
+            <button type="button" id="btn-admin-refresh" class="btn btn-ghost btn-sm">Muat Ulang</button>
+          </div>
+          <div class="text-xs muted">Hanya akun Google yang terdaftar di bawah ini yang dapat masuk &amp; memakai aplikasi.</div>
+          <form id="form-admin-add-user" class="stack-xs">
+            <div class="row-wrap" style="gap:6px;">
+              <input id="admin-user-email" type="email" required class="input input-sm" style="flex:1.4; min-width:170px;" placeholder="email.user@gmail.com" autocomplete="off" />
+              <input id="admin-user-note" type="text" maxlength="120" class="input input-sm" style="flex:1; min-width:120px;" placeholder="Nama / catatan (opsional)" autocomplete="off" />
+              <button type="submit" class="btn btn-primary btn-sm">Izinkan</button>
+            </div>
+          </form>
+          <div id="admin-allowed-list" class="admin-user-list">
+            <div class="text-xs muted">Memuat daftar user...</div>
+          </div>
+        </div>
+        ` : ''}
+
         <!-- 2. Jadwal Gajian -->
         <div class="settings-section">
           <div>
@@ -5184,21 +5560,33 @@ function jsonOut(obj) {
           </form>
         </div>
 
-        <!-- 3. Import & Backup Data (.JSON) -->
+        <!-- 3. Import & Backup Data (.JSON / Google Sheets) -->
         <div class="settings-section">
           <div class="row-between" style="flex-wrap:wrap; gap:6px;">
-            <span class="font-bold text-sm">Import &amp; Backup Data (.JSON)</span>
+            <span class="font-bold text-sm">Import &amp; Backup Data</span>
             <span class="text-xs muted">${esc(swStatusText)}</span>
           </div>
-          <div class="text-xs muted">Punya data lama dari Google Sheets atau backup <code>.json</code>? Impor di sini untuk langsung masuk ke database Anda.</div>
+          <div class="text-xs muted">
+            Impor dari backup <code>.json</code> atau dari file <strong>Google Sheets database pertama</strong>: buka tab <code>GajianFlowData</code> di Google Sheets → <strong>File → Download → CSV (.csv)</strong>, lalu pilih filenya di bawah.
+          </div>
           <div class="row-wrap" style="gap:6px;">
             <label class="btn btn-primary btn-sm" style="cursor:pointer;">
-              Import Data (.JSON)
-              <input id="input-import-json" type="file" accept=".json,application/json" class="hidden" />
+              Import .JSON / .CSV Sheets
+              <input id="input-import-json" type="file" accept=".json,.csv,application/json,text/csv" class="hidden" />
             </label>
             <button type="button" id="btn-export-json" class="btn btn-secondary btn-sm">Unduh Backup (.JSON)</button>
             <button type="button" id="btn-export-csv" class="btn btn-secondary btn-sm">Ekspor (.CSV)</button>
           </div>
+          <details class="sheets-import-details">
+            <summary>Atau tarik langsung dari URL Apps Script Sheets lama</summary>
+            <form id="form-import-sheets-url" class="stack-xs" style="margin-top:8px;">
+              <input id="sheets-legacy-url" type="url" class="input input-sm" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off" />
+              <div class="row-wrap" style="gap:6px;">
+                <input id="sheets-legacy-pin" type="password" class="input input-sm" style="flex:1; min-width:120px;" placeholder="PIN Apps Script lama" autocomplete="off" />
+                <button type="submit" id="btn-import-sheets-url" class="btn btn-secondary btn-sm">Tarik dari Sheets</button>
+              </div>
+            </form>
+          </details>
           <div class="row-between" style="padding-top:4px;">
             <button type="button" id="btn-reset-empty" class="btn btn-danger-ghost btn-sm">Hapus Semua Transaksi</button>
             <button type="button" id="modal-close-done" class="btn btn-secondary btn-sm">Tutup</button>
@@ -6935,33 +7323,63 @@ function jsonOut(obj) {
       URL.revokeObjectURL(url);
       showToast('Backup JSON diunduh.');
     });
+    // Admin allowlist panel events
+    if (isCurrentUserAdmin() && document.getElementById('admin-allowed-list')) {
+      loadAllowedUsers();
+      document.getElementById('btn-admin-refresh')?.addEventListener('click', () => loadAllowedUsers());
+      document.getElementById('form-admin-add-user')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const emailEl = document.getElementById('admin-user-email');
+        const noteEl = document.getElementById('admin-user-note');
+        const ok = await addAllowedUser(emailEl?.value || '', noteEl?.value || '');
+        if (ok) {
+          if (emailEl) emailEl.value = '';
+          if (noteEl) noteEl.value = '';
+        }
+      });
+    }
+
     document.getElementById('input-import-json')?.addEventListener('change', (e) => {
       const f = e.target.files?.[0];
       if (!f) return;
       const reader = new FileReader();
       reader.onload = (ev) => {
         try {
-          const parsed = JSON.parse(String(ev.target.result || ''));
-          const data = (parsed && parsed.data && Array.isArray(parsed.data.transactions)) ? parsed.data : parsed;
-          if (!data || !Array.isArray(data.transactions)) throw new Error('Format JSON tidak valid');
-          state = {
-            ...createEmptyState(),
-            ...data,
-            savingsGoals: Array.isArray(data.savingsGoals) ? data.savingsGoals : [],
-            debts: Array.isArray(data.debts) ? data.debts : [],
-            wallets: Array.isArray(data.wallets) && data.wallets.length ? data.wallets : createDefaultWallets(),
-            descriptionRules: Array.isArray(data.descriptionRules) ? data.descriptionRules : []
-          };
-          ensureWallets();
-          cleanupImportedMyBCADescriptions();
-          saveState(true);
-          showToast(`Berhasil mengimpor ${state.transactions.length} transaksi!`);
+          const rawText = String(ev.target.result || '');
+          const trimmed = rawText.trim();
+          const isCsv = /\.csv$/i.test(f.name || '') || (!trimmed.startsWith('{') && !trimmed.startsWith('['));
+          const parsed = isCsv ? parseGajianFlowCSV(rawText) : JSON.parse(rawText);
+          const count = applyImportedStateData(parsed);
+          showToast(`Berhasil mengimpor ${count} transaksi${isCsv ? ' dari Google Sheets CSV' : ''}!`);
           refreshAfter();
         } catch (err) {
-          showToast('Gagal mengimpor JSON: ' + err.message, 'error');
+          showToast('Gagal mengimpor file: ' + err.message, 'error');
         }
       };
       reader.readAsText(f);
+    });
+
+    document.getElementById('form-import-sheets-url')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const urlEl = document.getElementById('sheets-legacy-url');
+      const pinEl = document.getElementById('sheets-legacy-pin');
+      const btn = document.getElementById('btn-import-sheets-url');
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Menarik...';
+      }
+      try {
+        const count = await importFromAppsScript(urlEl?.value || '', pinEl?.value || '');
+        showToast(`Berhasil menarik ${count} transaksi dari Google Sheets & disinkronkan ke Firestore!`);
+        refreshAfter();
+      } catch (err) {
+        showToast('Gagal tarik dari Sheets: ' + (err.message || err), 'error');
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = 'Tarik dari Sheets';
+        }
+      }
     });
     document.getElementById('btn-export-csv')?.addEventListener('click', () => {
       const txs = getCycleTransactions(cycle);

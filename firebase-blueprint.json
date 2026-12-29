@@ -1,8 +1,35 @@
 {
   "entities": {
+    "AllowedUser": {
+      "title": "Allowed User",
+      "description": "Allowlist entry managed exclusively by the admin (bhre.wij@gmail.com) controlling which Google accounts may log in and use the app.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "description": "Lowercased Google account email matching the document ID.",
+          "maxLength": 320
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional display name or label set by admin (empty string if omitted).",
+          "maxLength": 120
+        },
+        "addedBy": {
+          "type": "string",
+          "description": "Admin email who granted access (immutable).",
+          "maxLength": 320
+        },
+        "addedAt": {
+          "type": "number",
+          "description": "Epoch milliseconds timestamp when access was granted (immutable)."
+        }
+      },
+      "required": ["email", "note", "addedBy", "addedAt"]
+    },
     "UserBudgetBackup": {
       "title": "User Budget Backup",
-      "description": "Per-user encrypted-at-rest cloud sync snapshot for GajianFlow budgeting state stored under /users/{userId}.",
+      "description": "Per-user cloud sync snapshot for GajianFlow budgeting state stored under /users/{userId}. Accessible only by the owner if they are admin or present in /allowed_users.",
       "type": "object",
       "properties": {
         "updatedAt": {
@@ -23,9 +50,13 @@
     }
   },
   "firestore": {
+    "/allowed_users/{emailKey}": {
+      "schema": "AllowedUser",
+      "description": "Admin-managed allowlist keyed by lowercased email. Admin can list/create/update/delete; an authenticated verified user can only get their own entry."
+    },
     "/users/{userId}": {
       "schema": "UserBudgetBackup",
-      "description": "Private per-user budgeting backup document; readable and writable only by the authenticated owner (request.auth.uid == userId)."
+      "description": "Private per-user budgeting backup document; readable and writable only by the authenticated owner who is also admin or in /allowed_users."
     }
   }
 }

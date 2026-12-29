@@ -7,6 +7,18 @@ rules_version = '2';
 // This security rules file assumes the following data structures
 // for the GajianFlow Budgeting Tracker PWA:
 //
+// Collection: /allowed_users/{emailKey}
+// Document ID: {emailKey} — Lowercased Google account email address
+// Fields (all required; no extraneous fields allowed):
+//   - email:   string (required, immutable, length 3..320, lowercase,
+//              matches {emailKey} and valid email format) — Allowed user email.
+//   - note:    string (required, length <= 120) — Optional admin label/note
+//              (empty string '' when omitted).
+//   - addedBy: string (required, immutable, == 'bhre.wij@gmail.com') — Admin
+//              email that granted access.
+//   - addedAt: number (required, immutable, >= 0) — Epoch milliseconds
+//              timestamp when access was granted.
+//
 // Collection: /users/{userId}
 // Document ID: {userId} — Firebase Auth UID of the document owner
 // Fields (all required; no extraneous fields allowed):
@@ -14,27 +26,37 @@ rules_version = '2';
 //                of the latest budgeting state update.
 //   - email:     string (required, length <= 320) — Verified Firebase Auth
 //                email matching request.auth.token.email, or empty string ''.
-//   - data:      map (required, keys().size() <= 30) — Complete per-user
-//                GajianFlow budgeting state snapshot (wallets, categories,
-//                cycleBudgets, transactions, savingsGoals, debts,
-//                paydayOverrides, descriptionRules, updatedAt).
+//   - data:      map (required, strict keys) — Per-user GajianFlow budgeting
+//                state snapshot containing only known state keys:
+//                updatedAt (number >= 0), paydayOverrides (map <= 120),
+//                expenseCategories (list <= 200), incomeCategories (list <= 200),
+//                savingsGoals (list <= 200), debts (list <= 200),
+//                wallets (list <= 100), descriptionRules (list <= 500),
+//                cycleBudgets (map <= 240), transactions (list <= 10000),
+//                settings (map <= 50).
 //
-// No subcollections, no other collections, no admin roles, and no
-// public or shared documents exist in this application.
+// No subcollections, no other collections, and no public or shared
+// documents exist in this application.
 //
 // ===============================================================
 // Access Matrix
 // ===============================================================
 //
-// | Path             | Unauthenticated | Signed-in Non-Owner | Signed-in Owner (`uid == userId`) |
-// |------------------|-----------------|---------------------|-----------------------------------|
-// | /users/{userId}  |                 |                     |                                   |
-// |   get            | DENY            | DENY                | ALLOW                             |
-// |   list           | DENY            | DENY                | DENY                              |
-// |   create         | DENY            | DENY                | ALLOW (with schema validation)    |
-// |   update         | DENY            | DENY                | ALLOW (with schema validation)    |
-// |   delete         | DENY            | DENY                | ALLOW                             |
-// | /{document=**}   | DENY            | DENY                | DENY                              |
+// | Path                       | Unauth | Signed-in Non-Allowed | Allowed Non-Admin              | Bootstrapped Admin          |
+// |----------------------------|--------|-----------------------|--------------------------------|-----------------------------|
+// | /allowed_users/{emailKey}  |        |                       |                                |                             |
+// |   get                      | DENY   | ALLOW (own emailKey)  | ALLOW (own emailKey)           | ALLOW                       |
+// |   list                     | DENY   | DENY                  | DENY                           | ALLOW                       |
+// |   create                   | DENY   | DENY                  | DENY                           | ALLOW (schema validated)    |
+// |   update                   | DENY   | DENY                  | DENY                           | ALLOW (schema + immutable)  |
+// |   delete                   | DENY   | DENY                  | DENY                           | ALLOW                       |
+// | /users/{userId}            |        |                       |                                |                             |
+// |   get                      | DENY   | DENY                  | ALLOW (owner uid == userId)    | ALLOW (owner uid == userId) |
+// |   list                     | DENY   | DENY                  | DENY                           | DENY                        |
+// |   create                   | DENY   | DENY                  | ALLOW (owner + schema valid)   | ALLOW (owner + schema)      |
+// |   update                   | DENY   | DENY                  | ALLOW (owner + schema valid)   | ALLOW (owner + schema)      |
+// |   delete                   | DENY   | DENY                  | ALLOW (owner uid == userId)    | ALLOW (owner uid == userId) |
+// | /{document=**}             | DENY   | DENY                  | DENY                           | DENY                        |
 //
 // ===============================================================
 
@@ -48,6 +70,26 @@ service cloud.firestore {
     // Check if the request comes from an authenticated Firebase user
     function isAuthenticated() {
       return request.auth != null;
+    }
+
+    // Single bootstrapped admin: strictly one verified exact email
+    function isAdmin() {
+      return isAuthenticated() &&
+             'email_verified' in request.auth.token &&
+             request.auth.token.email_verified == true &&
+             'email' in request.auth.token &&
+             request.auth.token.email == 'bhre.wij@gmail.com';
+    }
+
+    // Check if the authenticated user is the admin or present in /allowed_users
+    function isAllowedUser() {
+      return isAdmin() ||
+             (isAuthenticated() &&
+              'email_verified' in request.auth.token &&
+              request.auth.token.email_verified == true &&
+              'email' in request.auth.token &&
+              request.auth.token.email is string &&
+              exists(/databases/$(database)/documents/allowed_users/$(request.auth.token.email.lower())));
     }
 
     // Check if the authenticated user owns the path-scoped resource
@@ -65,7 +107,12 @@ service cloud.firestore {
       return request.resource.data.keys().hasOnly(fields);
     }
 
-    // Validate email field: must be empty string or match verified auth token email
+    // Verify immutable fields are not modified on update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Validate email field on user backup: empty string or verified auth token email
     function isValidEmailField(email) {
       return email is string &&
              email.size() <= 320 &&
@@ -76,15 +123,55 @@ service cloud.firestore {
                email == request.auth.token.email));
     }
 
-    // Validate the budgeting state snapshot map
+    // Validate the budgeting state snapshot map with strict keys and size bounds
     function isValidBudgetData(budgetData) {
       return budgetData is map &&
-             budgetData.keys().size() <= 30;
+             budgetData.keys().hasOnly([
+               'updatedAt',
+               'paydayOverrides',
+               'expenseCategories',
+               'incomeCategories',
+               'savingsGoals',
+               'debts',
+               'wallets',
+               'descriptionRules',
+               'cycleBudgets',
+               'transactions',
+               'settings'
+             ]) &&
+             (!('updatedAt' in budgetData) || (budgetData.updatedAt is number && budgetData.updatedAt >= 0)) &&
+             (!('paydayOverrides' in budgetData) || (budgetData.paydayOverrides is map && budgetData.paydayOverrides.keys().size() <= 120)) &&
+             (!('expenseCategories' in budgetData) || (budgetData.expenseCategories is list && budgetData.expenseCategories.size() <= 200)) &&
+             (!('incomeCategories' in budgetData) || (budgetData.incomeCategories is list && budgetData.incomeCategories.size() <= 200)) &&
+             (!('savingsGoals' in budgetData) || (budgetData.savingsGoals is list && budgetData.savingsGoals.size() <= 200)) &&
+             (!('debts' in budgetData) || (budgetData.debts is list && budgetData.debts.size() <= 200)) &&
+             (!('wallets' in budgetData) || (budgetData.wallets is list && budgetData.wallets.size() <= 100)) &&
+             (!('descriptionRules' in budgetData) || (budgetData.descriptionRules is list && budgetData.descriptionRules.size() <= 500)) &&
+             (!('cycleBudgets' in budgetData) || (budgetData.cycleBudgets is map && budgetData.cycleBudgets.keys().size() <= 240)) &&
+             (!('transactions' in budgetData) || (budgetData.transactions is list && budgetData.transactions.size() <= 10000)) &&
+             (!('settings' in budgetData) || (budgetData.settings is map && budgetData.settings.keys().size() <= 50));
     }
 
     // ===============================================================
     // Domain Validators (used in BOTH create and update)
     // ===============================================================
+
+    function isValidAllowedUser(data, emailKey) {
+      return data.keys().hasAll(['email', 'note', 'addedBy', 'addedAt']) &&
+             data.keys().hasOnly(['email', 'note', 'addedBy', 'addedAt']) &&
+             data.email is string &&
+             data.email.size() >= 3 &&
+             data.email.size() <= 320 &&
+             data.email == emailKey &&
+             data.email == data.email.lower() &&
+             data.email.matches("^[a-z0-9._%+-]+@[a-z0-9.-]+[.][a-z]{2,}$") &&
+             data.note is string &&
+             data.note.size() <= 120 &&
+             data.addedBy is string &&
+             data.addedBy == 'bhre.wij@gmail.com' &&
+             data.addedAt is number &&
+             data.addedAt >= 0;
+    }
 
     function isValidUserBackup(docData) {
       return hasRequiredFields(['updatedAt', 'email', 'data']) &&
@@ -99,13 +186,30 @@ service cloud.firestore {
     // Collection Rules
     // ===============================================================
 
+    // Admin-managed allowlist keyed by lowercased email
+    match /allowed_users/{emailKey} {
+      allow get: if isAdmin() ||
+                    (isAuthenticated() &&
+                     'email_verified' in request.auth.token &&
+                     request.auth.token.email_verified == true &&
+                     'email' in request.auth.token &&
+                     request.auth.token.email is string &&
+                     request.auth.token.email.lower() == emailKey);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidAllowedUser(request.resource.data, emailKey);
+      allow update: if isAdmin() &&
+                       isValidAllowedUser(request.resource.data, emailKey) &&
+                       areImmutableFieldsUnchanged(['email', 'addedBy', 'addedAt']);
+      allow delete: if isAdmin();
+    }
+
     // Private per-user budgeting backup documents (contains PII: email & financial data)
     match /users/{userId} {
-      allow get: if isOwner(userId);
+      allow get: if isOwner(userId) && isAllowedUser();
       allow list: if false;
-      allow create: if isOwner(userId) && isValidUserBackup(request.resource.data);
-      allow update: if isOwner(userId) && isValidUserBackup(request.resource.data);
-      allow delete: if isOwner(userId);
+      allow create: if isOwner(userId) && isAllowedUser() && isValidUserBackup(request.resource.data);
+      allow update: if isOwner(userId) && isAllowedUser() && isValidUserBackup(request.resource.data);
+      allow delete: if isOwner(userId) && isAllowedUser();
     }
 
     // Default deny for all other collections and subcollections

@@ -147,6 +147,11 @@
     </nav>
   </div>
 
+  <!-- Auth & Allowlist Access Gate -->
+  <div id="auth-gate" class="auth-gate-backdrop" role="dialog" aria-modal="true" aria-label="Akses GajianFlow">
+    <div id="auth-gate-card" class="auth-gate-card"></div>
+  </div>
+
   <!-- Modal Root -->
   <div id="modal-root" class="modal-backdrop hidden">
     <div id="modal-panel" class="modal-panel"></div>
@@ -158,7 +163,7 @@
   <script type="module">
     import { initializeApp, getApps, getApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
     import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
-    import { getFirestore, doc, getDoc, setDoc } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
+    import { getFirestore, collection, doc, getDoc, getDocs, setDoc, deleteDoc } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 
     window.__fbSdk = {
       initializeApp,
@@ -170,9 +175,12 @@
       signOut,
       onAuthStateChanged,
       getFirestore,
+      collection,
       doc,
       getDoc,
-      setDoc
+      getDocs,
+      setDoc,
+      deleteDoc
     };
     if (typeof window.__onFirebaseSdkReady === 'function') {
       window.__onFirebaseSdkReady();
