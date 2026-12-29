@@ -502,13 +502,22 @@ function jsonOut(obj) {
     }
     gate.classList.remove('hidden');
 
+    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    const themeBtnHtml = `
+      <button type="button" id="btn-gate-theme" class="btn btn-ghost btn-sm auth-theme-toggle" title="Ganti tema terang/gelap" aria-label="Ganti tema">
+        ${isDark
+          ? `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg><span>Terang</span>`
+          : `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg><span>Gelap</span>`}
+      </button>
+    `;
+
     if (accessState === 'checking') {
       card.className = 'auth-gate-card auth-gate-compact';
       card.innerHTML = `
         <div class="auth-checking-wrap">
-          <img src="./icons/icon-192.png" alt="GajianFlow" class="auth-logo-lg auth-logo-pulse" width="60" height="60" />
+          <img src="./icons/icon-192.png?v=2" alt="GajianFlow" class="auth-logo-lg auth-logo-pulse" width="56" height="56" />
           <div class="auth-checking-title">GajianFlow</div>
-          <div class="text-sm muted">Menyiapkan ruang keuangan Anda...</div>
+          <div class="text-sm muted">Menyiapkan ruang kerja keuangan Anda</div>
         </div>
       `;
       return;
@@ -520,26 +529,33 @@ function jsonOut(obj) {
       card.innerHTML = `
         <div class="auth-denied-wrap">
           <div class="auth-denied-head">
-            <img src="./icons/icon-192.png" alt="GajianFlow" class="auth-logo-sm" width="40" height="40" />
-            <div style="text-align:left; min-width:0;">
-              <div class="font-bold" style="font-size:15px;">GajianFlow</div>
-              <div class="text-xs muted">Alur Uang Setelah Gajian</div>
+            <div class="row" style="gap:10px; min-width:0;">
+              <img src="./icons/icon-192.png?v=2" alt="GajianFlow" class="auth-logo-sm" width="38" height="38" />
+              <div style="text-align:left; min-width:0;">
+                <div class="font-bold" style="font-size:15px;">GajianFlow</div>
+                <div class="text-xs muted">Alur Uang Setelah Gajian</div>
+              </div>
             </div>
+            ${themeBtnHtml}
           </div>
           <div class="auth-denied-icon" aria-hidden="true">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
           </div>
-          <div class="h2" style="margin:0;">Akun Belum Terdaftar</div>
+          <div class="h2" style="margin:0; font-size:18px;">Akun belum diaktivasi</div>
           <div><span class="auth-gate-email-pill">${esc(emailText)}</span></div>
           <p class="text-sm muted" style="margin:0; line-height:1.55;">
-            Akses GajianFlow saat ini hanya tersedia bagi akun yang telah diaktivasi. Hubungi admin (<strong>${esc(ADMIN_EMAIL)}</strong>) untuk mendaftarkan email Anda.
+            Ruang kerja GajianFlow hanya terbuka bagi anggota terdaftar. Hubungi admin (<strong>${esc(ADMIN_EMAIL)}</strong>) untuk mengaktifkan akses email ini.
           </p>
           <div class="auth-denied-actions">
-            <button type="button" id="btn-gate-retry" class="btn btn-secondary">Cek Ulang Akses</button>
-            <button type="button" id="btn-gate-logout" class="btn btn-primary">Ganti Akun Google</button>
+            <button type="button" id="btn-gate-retry" class="btn btn-secondary">Cek ulang akses</button>
+            <button type="button" id="btn-gate-logout" class="btn btn-primary">Ganti akun Google</button>
           </div>
         </div>
       `;
+      document.getElementById('btn-gate-theme')?.addEventListener('click', () => {
+        toggleTheme();
+        renderAuthGate();
+      });
       document.getElementById('btn-gate-retry')?.addEventListener('click', () => {
         if (currentUser) verifyUserAccess(currentUser);
       });
@@ -547,107 +563,136 @@ function jsonOut(obj) {
       return;
     }
 
-    // unauthenticated — commercial-grade split login page
-    card.className = 'auth-gate-shell';
+    // Unauthenticated — Executive Fintech Split Showcase + Auth Card
+    card.className = 'auth-gate-page';
     card.innerHTML = `
-      <div class="auth-hero-panel">
+      <header class="auth-topbar">
         <div class="auth-brand-lockup">
-          <img src="./icons/icon-192.png" alt="GajianFlow" class="auth-logo-md" width="46" height="46" />
+          <img src="./icons/icon-192.png?v=2" alt="GajianFlow" class="auth-logo-sm" width="38" height="38" />
           <div style="min-width:0;">
             <div class="auth-brand-name">GajianFlow</div>
             <div class="auth-brand-tag">Alur Uang Setelah Gajian</div>
           </div>
         </div>
-
-        <div class="auth-hero-copy">
-          <h1 class="auth-headline">Atur alur gajian tanpa bocor di tengah bulan.</h1>
-          <p class="auth-lead">
-            Kelola siklus gajian tanggal 25, pisahkan pos tabungan dan cicilan, serta pantau jatah belanja harian dalam satu dashboard yang tenang.
-          </p>
+        <div class="row" style="gap:8px;">
+          ${themeBtnHtml}
         </div>
+      </header>
 
-        <div class="auth-flow-strip" aria-hidden="true">
-          <div class="auth-flow-step">
-            <span class="auth-flow-dot" style="background:var(--success);"></span>
-            <span>Gaji Masuk</span>
-          </div>
-          <span class="auth-flow-arrow">→</span>
-          <div class="auth-flow-step">
-            <span class="auth-flow-dot" style="background:var(--chart-1);"></span>
-            <span>Pos Budget</span>
-          </div>
-          <span class="auth-flow-arrow">→</span>
-          <div class="auth-flow-step">
-            <span class="auth-flow-dot" style="background:var(--savings);"></span>
-            <span>Tabungan</span>
-          </div>
-          <span class="auth-flow-arrow">→</span>
-          <div class="auth-flow-step">
-            <span class="auth-flow-dot" style="background:var(--warning);"></span>
-            <span>Jatah Harian</span>
-          </div>
-        </div>
-
-        <ul class="auth-feature-list">
-          <li>
-            <span class="auth-feat-icon" aria-hidden="true">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
-            </span>
-            <div>
-              <strong>Siklus Gajian Fleksibel</strong>
-              <span>Otomatis mengikuti tanggal 25 hari kerja atau jadwal kustom tiap bulan.</span>
-            </div>
-          </li>
-          <li>
-            <span class="auth-feat-icon" aria-hidden="true">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"></path><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"></path><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"></path></svg>
-            </span>
-            <div>
-              <strong>Multi Dompet, Tabungan &amp; Mutasi</strong>
-              <span>Catat cepat lewat teks, impor mutasi myBCA, dan pantau progres target tabungan.</span>
-            </div>
-          </li>
-          <li>
-            <span class="auth-feat-icon" aria-hidden="true">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
-            </span>
-            <div>
-              <strong>Sinkron Cloud &amp; Privasi Penuh</strong>
-              <span>Data terisolasi per akun Google di cloud dan tetap nyaman dipakai sebagai PWA.</span>
-            </div>
-          </li>
-        </ul>
-      </div>
-
-      <div class="auth-action-panel">
-        <div class="auth-action-card">
-          <div class="auth-action-top">
-            <span class="auth-eyebrow">Akses Anggota</span>
-            <h2 class="auth-action-title">Masuk ke GajianFlow</h2>
-            <p class="auth-action-sub">
-              Gunakan akun Google Anda untuk menyinkronkan catatan keuangan di semua perangkat.
+      <div class="auth-gate-shell">
+        <div class="auth-hero-panel">
+          <div class="auth-hero-copy">
+            <h1 class="auth-headline">Kendalikan alur uang dari hari gajian sampai tanggal 25 berikutnya</h1>
+            <p class="auth-lead">
+              Dirancang untuk siklus gajian Indonesia. Pisahkan anggaran belanja, target tabungan, dan cicilan sejak gaji masuk — lengkap dengan impor mutasi myBCA dan pencatatan cepat.
             </p>
           </div>
 
-          <button type="button" id="btn-gate-login" class="btn-google-signin">
-            <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
-              <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
-              <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
-              <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
-              <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
-            </svg>
-            <span>Lanjutkan dengan Google</span>
-          </button>
+          <!-- Realistic Product Preview Card (Mercury / Copilot Money Style) -->
+          <div class="auth-preview-window" aria-hidden="true">
+            <div class="auth-pv-topbar">
+              <div class="row" style="gap:7px;">
+                <span class="auth-pv-live-dot"></span>
+                <span class="auth-pv-period tabular">Siklus 25/12/2026 – 24/01/2027</span>
+              </div>
+              <span class="badge badge-success">Aman · Sesuai laju</span>
+            </div>
 
-          ${lastSyncError ? `<div class="auth-error-box">${esc(lastSyncError)}</div>` : ''}
+            <div class="auth-pv-main">
+              <div class="auth-pv-verdict-row">
+                <div>
+                  <div class="auth-pv-label">Sisa anggaran belanja</div>
+                  <div class="auth-pv-figure tabular"><span class="rp-prefix">Rp</span>4.250.000</div>
+                </div>
+                <div class="auth-pv-side tabular">
+                  <div class="auth-pv-label">Jatah aman</div>
+                  <div class="auth-pv-daily">Rp 250.000<span>/hari</span></div>
+                </div>
+              </div>
 
-          <div class="auth-trust-note">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
-            <span>Terenkripsi &amp; privat per akun · Akses berbasis lisensi terdaftar</span>
+              <div class="pace-bar-row" style="margin-top:4px;">
+                <div class="pace-track pace-track-lg">
+                  <div class="pace-track-inner">
+                    <div class="pace-fill" style="width:43.3%;"></div>
+                  </div>
+                  <span class="pace-marker" style="left:45.2%;"></span>
+                </div>
+                <span class="pace-pct tabular">43%</span>
+              </div>
+
+              <div class="row-between text-xs muted tabular">
+                <span>Terpakai Rp 3.250.000 dari Rp 7.500.000</span>
+                <span>Hari ke-14 · 17 hari ke gajian</span>
+              </div>
+            </div>
+
+            <div class="auth-pv-subgrid">
+              <div class="auth-pv-mini">
+                <div class="row-between" style="gap:6px;">
+                  <span class="text-xs muted">Pos Tabungan</span>
+                  <span class="badge badge-savings" style="font-size:10px; padding:1px 6px;">100%</span>
+                </div>
+                <div class="font-bold tabular text-sm text-savings" style="margin-top:3px;">Rp 2.000.000</div>
+              </div>
+              <div class="auth-pv-mini">
+                <div class="row-between" style="gap:6px;">
+                  <span class="text-xs muted">Catat Cepat</span>
+                  <span class="text-xs muted tabular">Gopay</span>
+                </div>
+                <div class="font-bold tabular text-sm" style="margin-top:3px;">Kopi &amp; Makan · -Rp 48.000</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="auth-action-panel">
+          <div class="auth-action-card">
+            <div class="auth-action-top">
+              <h2 class="auth-action-title">Masuk ke ruang kerja</h2>
+              <p class="auth-action-sub">
+                Gunakan akun Google terdaftar untuk membuka anggaran dan menyinkronkan data di semua perangkat Anda.
+              </p>
+            </div>
+
+            <button type="button" id="btn-gate-login" class="btn-google-signin">
+              <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+                <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+                <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+                <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+                <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+              </svg>
+              <span>Lanjutkan dengan Google</span>
+            </button>
+
+            ${lastSyncError ? `<div class="auth-error-box">${esc(lastSyncError)}</div>` : ''}
+
+            <ul class="auth-spec-list">
+              <li>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+                <div><strong>Siklus tanggal 25 cerdas</strong><span>Otomatis geser hari kerja &amp; jadwal gajian kustom</span></div>
+              </li>
+              <li>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
+                <div><strong>Impor mutasi myBCA &amp; struk</strong><span>Tempel teks mutasi atau pindai foto struk belanja</span></div>
+              </li>
+              <li>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
+                <div><strong>Data privat &amp; siap offline</strong><span>Terisolasi per akun Google dan ringan dipasang di HP</span></div>
+              </li>
+            </ul>
+
+            <div class="auth-trust-note">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+              <span>Akses anggota dikelola oleh ${esc(ADMIN_EMAIL)}</span>
+            </div>
           </div>
         </div>
       </div>
     `;
+    document.getElementById('btn-gate-theme')?.addEventListener('click', () => {
+      toggleTheme();
+      renderAuthGate();
+    });
     document.getElementById('btn-gate-login')?.addEventListener('click', () => signInWithGoogle());
   }
 
@@ -1384,7 +1429,7 @@ function jsonOut(obj) {
             iPhone tidak menampilkan tombol <em>Install</em> otomatis seperti Android. Ikuti 3 langkah singkat ini untuk memasang GajianFlow ke Layar Utama:
           </div>
           ${onSafari ? '' : `
-            <div class="surface-subtle text-xs" style="padding:10px 12px; border-left:3px solid var(--warning, #d97706);">
+            <div class="surface-subtle text-xs" style="padding:10px 12px; border-color:var(--warning); background:var(--warning-soft);">
               <strong>Tips:</strong> Kamu sedang tidak membuka lewat Safari. Untuk hasil terbaik di iPhone, buka link ini di <strong>Safari</strong>, lalu ikuti langkah di bawah (atau ketuk ikon Bagikan di kanan atas address bar).
             </div>
           `}
@@ -3759,12 +3804,18 @@ function jsonOut(obj) {
     const isOver = opts.isOver !== undefined ? !!opts.isOver : pctSpent > 100;
     const fillPct = Math.min(100, Math.max(0, Number(pctSpent) || 0));
     const pctNum = Math.round(Number(pctSpent) || 0);
+    const hasMarker = pacePct !== null && pacePct !== undefined && Number.isFinite(Number(pacePct));
+    const markerLeft = hasMarker ? Math.min(99, Math.max(1, Number(pacePct))) : 0;
+    const markerHtml = hasMarker
+      ? `<span class="pace-marker" style="left:${markerLeft.toFixed(1)}%;" title="Laju waktu siklus (${Math.round(pacePct)}%)"></span>`
+      : '';
     return `
       <div class="pace-bar-row">
         <div class="pace-track ${large ? 'pace-track-lg' : ''}" role="progressbar" aria-valuenow="${Math.round(fillPct)}" aria-valuemin="0" aria-valuemax="100">
           <div class="pace-track-inner">
             <div class="pace-fill ${isOver ? 'pace-fill-over' : ''}" ${anim ? `data-anim-bar="${fillPct.toFixed(1)}" style="width:0%;"` : `style="width:${fillPct.toFixed(1)}%;"`}></div>
           </div>
+          ${markerHtml}
         </div>
         <span class="pace-pct tabular ${isOver ? 'text-error' : ''}" ${anim ? `data-anim-pct="${pctNum}"` : ''}>${anim ? '0' : pctNum}%</span>
       </div>
@@ -4256,18 +4307,22 @@ function jsonOut(obj) {
       const cat = getCategoryById(t.categoryId, t.type);
       const catChip = t.type === 'savings'
         ? `<span class="badge badge-savings">${esc(cat ? cat.name : 'Tabungan')}</span>`
-        : (cat ? `<span class="badge badge-neutral">${esc(cat.name)}</span>` : `<span class="badge badge-warning">Belum Dikategorikan</span>`);
+        : (t.type === 'debt'
+          ? `<span class="badge badge-debt">${esc(cat ? cat.name : 'Cicilan')}</span>`
+          : (cat ? `<span class="badge badge-neutral">${esc(cat.name)}</span>` : `<span class="badge badge-warning">Belum Dikategorikan</span>`));
       const amtCls = t.type === 'income' ? 'text-success' : (t.type === 'savings' ? 'text-savings' : '');
       const amtPrefix = t.type === 'income' ? '+' : (t.type === 'savings' ? '↗ ' : '-');
+      const walletLabel = getWalletName(t.walletId);
       return `
-        <div class="row-between" style="padding:10px 0; border-bottom:1px solid var(--border); gap:10px;">
+        <div class="recent-tx-row">
           <div class="row" style="align-items:center; gap:10px; min-width:0; flex:1;">
             ${renderTxIcon(t, cat)}
             <div style="min-width:0; flex:1;">
               <div class="font-bold text-sm budget-cat-name">${esc(t.description)}</div>
-              <div class="row-wrap text-xs muted" style="margin-top:4px;">
+              <div class="row-wrap text-xs muted" style="margin-top:3px; gap:6px;">
                 <span class="tabular">${formatDateID(t.date)}</span>
                 ${catChip}
+                <span class="text-xs muted truncate" style="max-width:110px;">· ${esc(walletLabel)}</span>
               </div>
             </div>
           </div>
@@ -4322,11 +4377,11 @@ function jsonOut(obj) {
     const animRpHtml = (val, opts = {}) => {
       const n = Math.round(Number(val) || 0);
       if (!animateIntro) {
-        if (opts.hero) return `<span class="rp-prefix">Rp</span>${Math.abs(n).toLocaleString('id-ID')}`;
+        if (opts.hero) return `${n < 0 ? '-' : ''}<span class="rp-prefix">Rp</span>${Math.abs(n).toLocaleString('id-ID')}`;
         return formatRp(n, !!opts.withSign);
       }
       const signAttr = opts.withSign ? (n > 0 ? '+' : (n < 0 ? '-' : '')) : (n < 0 ? '-' : '');
-      const absTarget = opts.hero ? Math.abs(n) : Math.abs(n);
+      const absTarget = Math.abs(n);
       const rpPrefix = opts.hero ? '<span class="rp-prefix">Rp</span>' : 'Rp ';
       return `${signAttr}${rpPrefix}<span class="anim-rp" data-target="${absTarget}">0</span>`;
     };
@@ -4338,42 +4393,44 @@ function jsonOut(obj) {
             <span class="cat-icon-badge cat-icon-badge-sm tone-mint" aria-hidden="true">${CATEGORY_ICONS.piggy.svg}</span>
             <div style="min-width:0;">
               <div class="row" style="gap:6px; flex-wrap:wrap; align-items:center;">
-                <h2 class="h2" style="font-size:15px;">Achievement Tabungan</h2>
+                <h2 class="h2">Pos Tabungan</h2>
                 ${savingsBadgeHtml}
               </div>
-              <div class="text-xs muted">Bukan bagian dari pengeluaran · Dana yang disisihkan pada ${esc(cycle.label)}</div>
+              <div class="text-xs muted">Disisihkan terpisah dari anggaran belanja pada ${esc(cycle.label)}</div>
             </div>
           </div>
           <div class="row-wrap" style="gap:6px;">
-            <button type="button" id="btn-quick-add-savings" class="btn btn-primary btn-sm">+ Setor</button>
+            <button type="button" id="btn-quick-add-savings" class="btn btn-tonal-savings btn-sm">+ Setor</button>
             <button type="button" id="btn-edit-savings-link" class="btn btn-secondary btn-sm">Atur Target</button>
           </div>
         </div>
 
-        <div class="savings-values">
-          <div style="min-width:0;">
-            <div class="kpi-label">Realisasi Nabung</div>
-            <div class="savings-hero-val tabular text-savings">${animRpHtml(s.totalSavings)}</div>
+        <div class="allocation-tray">
+          <div class="savings-values">
+            <div style="min-width:0;">
+              <div class="kpi-label">Realisasi Nabung</div>
+              <div class="savings-hero-val tabular text-savings">${animRpHtml(s.totalSavings)}</div>
+            </div>
+            <div class="savings-val-col-right" style="min-width:0;">
+              <div class="kpi-label">Target Siklus</div>
+              <div class="savings-hero-val tabular">${animRpHtml(s.savingsTarget)}</div>
+            </div>
           </div>
-          <div class="savings-val-col-right" style="min-width:0;">
-            <div class="kpi-label">Target Nabung</div>
-            <div class="savings-hero-val tabular">${animRpHtml(s.savingsTarget)}</div>
+
+          ${(s.savingsTarget > 0 || s.totalSavings > 0) ? renderSavingsBar(s.savingsPct, { large: true, animate: animateIntro }) : ''}
+
+          <div class="row-between text-xs muted tabular" style="gap:8px; flex-wrap:wrap;">
+            <span>
+              ${s.savingsTarget > 0
+                ? (s.savingsAchieved
+                  ? (s.savingsExcess > 0 ? `Melebihi target <strong class="text-savings">+${formatRp(s.savingsExcess)}</strong>` : 'Target tabungan siklus ini tercapai')
+                  : `Sisa target siklus: <strong style="color:var(--text);">${formatRp(s.savingsRemaining)}</strong>`)
+                : 'Atur target tabungan siklus ini agar progres terlihat'}
+            </span>
+            <span>
+              ${s.totalSavingsAllTime > 0 ? `Total terkumpul: <strong class="text-savings">${animRpHtml(s.totalSavingsAllTime)}</strong>` : ''}
+            </span>
           </div>
-        </div>
-
-        ${(s.savingsTarget > 0 || s.totalSavings > 0) ? renderSavingsBar(s.savingsPct, { large: true, animate: animateIntro }) : ''}
-
-        <div class="row-between text-xs muted tabular" style="gap:8px; flex-wrap:wrap;">
-          <span>
-            ${s.savingsTarget > 0
-              ? (s.savingsAchieved
-                ? (s.savingsExcess > 0 ? `Mantap! Melebihi target <strong class="text-savings">+${formatRp(s.savingsExcess)}</strong>` : 'Target tabungan siklus ini tercapai.')
-                : `Sisa target siklus: <strong style="color:var(--text);">${formatRp(s.savingsRemaining)}</strong>`)
-              : 'Atur target tabungan siklus ini agar progres achievement terlihat.'}
-          </span>
-          <span>
-            ${s.totalSavingsAllTime > 0 ? `Total terkumpul: <strong class="text-savings">${animRpHtml(s.totalSavingsAllTime)}</strong>` : ''}
-          </span>
         </div>
 
         ${savingsGoalsHtml}
@@ -4439,39 +4496,41 @@ function jsonOut(obj) {
             <span class="cat-icon-badge cat-icon-badge-sm tone-rose" aria-hidden="true">${CATEGORY_ICONS.credit.svg}</span>
             <div style="min-width:0;">
               <div class="row" style="gap:6px; flex-wrap:wrap; align-items:center;">
-                <h2 class="h2" style="font-size:15px;">Hutang &amp; Cicilan</h2>
+                <h2 class="h2">Hutang &amp; Cicilan</h2>
                 ${debtBadgeHtml}
               </div>
-              <div class="text-xs muted">Terpisah dari pengeluaran · ${esc(cycle.label)}</div>
+              <div class="text-xs muted">Kewajiban cicilan terpisah dari belanja · ${esc(cycle.label)}</div>
             </div>
           </div>
           <div class="row-wrap" style="gap:6px;">
-            <button type="button" id="btn-quick-add-debt" class="btn btn-primary btn-sm">+ Bayar</button>
-            <button type="button" id="btn-edit-debt-link" class="btn btn-secondary btn-sm">Kelola</button>
+            <button type="button" id="btn-quick-add-debt" class="btn btn-secondary btn-sm">+ Bayar</button>
+            <button type="button" id="btn-edit-debt-link" class="btn btn-ghost btn-sm">Kelola</button>
           </div>
         </div>
 
-        <div class="debt-values">
-          <div class="debt-val-col">
-            <div class="kpi-label">Total Hutang</div>
-            <div class="debt-val-num tabular">${animRpHtml(s.totalDebt)}</div>
+        <div class="allocation-tray">
+          <div class="debt-values">
+            <div class="debt-val-col">
+              <div class="kpi-label">Total Kewajiban</div>
+              <div class="debt-val-num tabular">${animRpHtml(s.totalDebt)}</div>
+            </div>
+            <div class="debt-val-col">
+              <div class="kpi-label">Terbayar Siklus Ini</div>
+              <div class="debt-val-num tabular text-debt">${animRpHtml(s.totalDebtPaidCycle)}</div>
+              <div class="text-xs muted tabular">dari ${animRpHtml(s.debtTargetCycle)}</div>
+            </div>
+            <div class="debt-val-col">
+              <div class="kpi-label">Sisa Pokok</div>
+              <div class="debt-val-num tabular">${animRpHtml(s.totalDebtRemaining)}</div>
+            </div>
           </div>
-          <div class="debt-val-col">
-            <div class="kpi-label">Realisasi Cicilan</div>
-            <div class="debt-val-num tabular text-debt">${animRpHtml(s.totalDebtPaidCycle)}</div>
-            <div class="text-xs muted tabular">dari ${animRpHtml(s.debtTargetCycle)}</div>
-          </div>
-          <div class="debt-val-col">
-            <div class="kpi-label">Sisa Hutang</div>
-            <div class="debt-val-num tabular">${animRpHtml(s.totalDebtRemaining)}</div>
-          </div>
-        </div>
 
-        ${(s.totalDebt > 0 || s.debtTargetCycle > 0 || s.totalDebtPaidCycle > 0) ? renderDebtBar(s.debtRemainingPct, { large: true, animate: animateIntro }) : ''}
+          ${(s.totalDebt > 0 || s.debtTargetCycle > 0 || s.totalDebtPaidCycle > 0) ? renderDebtBar(s.debtRemainingPct, { large: true, animate: animateIntro }) : ''}
 
-        <div class="row-between text-xs muted tabular" style="gap:8px; flex-wrap:wrap;">
-          <span>${s.debtTargetCycle > 0 ? (s.debtAchieved ? 'Cicilan siklus ini sudah lunas.' : `Sisa cicilan siklus ini: <strong style="color:var(--text);">${formatRp(debtCycleRem)}</strong>`) : 'Atur nominal cicilan bulanan di tab Hutang / Cicilan.'}</span>
-          ${s.totalDebt > 0 ? `<span>Terbayar total: <strong class="text-debt">${formatRp(Math.max(0, s.totalDebt - s.totalDebtRemaining))}</strong></span>` : ''}
+          <div class="row-between text-xs muted tabular" style="gap:8px; flex-wrap:wrap;">
+            <span>${s.debtTargetCycle > 0 ? (s.debtAchieved ? 'Cicilan siklus ini sudah lunas' : `Sisa cicilan siklus ini: <strong style="color:var(--text);">${formatRp(debtCycleRem)}</strong>`) : 'Atur nominal cicilan bulanan di tab Cicilan'}</span>
+            ${s.totalDebt > 0 ? `<span>Terbayar total: <strong class="text-debt">${formatRp(Math.max(0, s.totalDebt - s.totalDebtRemaining))}</strong></span>` : ''}
+          </div>
         </div>
 
         ${debtItemsHtml}
@@ -4480,58 +4539,133 @@ function jsonOut(obj) {
 
     const heroOver = s.remainingBudget < 0;
     const heroPct = s.totalBudget > 0 ? s.budgetUsedPct : (s.totalExpense > 0 ? 100 : 0);
+    const daysElapsed = s.cycleStatus === 'active'
+      ? Math.max(1, cycle.totalDays - s.daysRemaining + 1)
+      : (s.cycleStatus === 'past' ? cycle.totalDays : 0);
+
+    let heroVerdictBadge = `<span class="badge badge-neutral">Belum dianggarkan</span>`;
+    if (s.totalBudget > 0 || s.totalExpense > 0) {
+      if (heroOver) {
+        heroVerdictBadge = `<span class="badge badge-error">Melewati anggaran</span>`;
+      } else if (s.cycleStatus === 'active' && s.pacePct !== null && heroPct > s.pacePct + 10) {
+        heroVerdictBadge = `<span class="badge badge-warning">Laju lebih cepat</span>`;
+      } else if (s.cycleStatus === 'active') {
+        heroVerdictBadge = `<span class="badge badge-success">Aman · Sesuai laju</span>`;
+      } else {
+        heroVerdictBadge = `<span class="badge badge-neutral">${s.cycleStatus === 'past' ? 'Siklus selesai' : 'Siklus mendatang'}</span>`;
+      }
+    }
+
+    const expDeltaBadge = (() => {
+      if (prevSummary.totalExpense > 0 && s.totalExpense > 0) {
+        const d = Math.round(((s.totalExpense - prevSummary.totalExpense) / prevSummary.totalExpense) * 100);
+        if (d !== 0) {
+          return `<span class="tabular ${d > 0 ? 'text-error' : 'text-success'}">${d > 0 ? `+${d}%` : `${d}%`} vs siklus lalu</span>`;
+        }
+      }
+      return `<span class="tabular">${s.txs.filter(t => t.type === 'expense').length} transaksi keluar</span>`;
+    })();
+
+    const walletIconSvg = (wType) => {
+      if (wType === 'ewallet') {
+        return `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect><line x1="12" y1="18" x2="12.01" y2="18"></line></svg>`;
+      }
+      if (wType === 'cash') {
+        return `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"></rect><circle cx="12" cy="12" r="2.5"></circle><path d="M6 12h.01M18 12h.01"></path></svg>`;
+      }
+      if (wType === 'other') {
+        return `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"></path><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"></path><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"></path></svg>`;
+      }
+      return `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="22" x2="21" y2="22"></line><line x1="6" y1="18" x2="6" y2="11"></line><line x1="10" y1="18" x2="10" y2="11"></line><line x1="14" y1="18" x2="14" y2="11"></line><line x1="18" y1="18" x2="18" y2="11"></line><polygon points="12 2 20 7 4 7"></polygon></svg>`;
+    };
 
     return `
       <div class="stack">
         ${welcomeCard}
         ${uncatAlert}
 
-        <!-- Hero Budget Summary Card with Today Pace Marker -->
+        <!-- Verdict Hero Card (Mercury + Copilot Money Benchmark) -->
         <div class="budget-hero-card">
-          <div class="budget-hero-split">
-            <div style="min-width:0;">
-              <div class="kpi-label">${heroOver ? 'Budget Terlewat' : 'Sisa Budget'}</div>
-              <div class="budget-hero-val tabular ${heroOver ? 'text-error' : 'text-success'}">${animRpHtml(s.remainingBudget, { hero: true })}</div>
-            </div>
-            <div class="budget-hero-col-right" style="min-width:0;">
-              <div class="kpi-label">Total Budget</div>
-              <div class="budget-hero-val tabular">${animRpHtml(s.totalBudget, { hero: true })}</div>
+          <div class="hero-verdict-top">
+            <span class="hero-verdict-label">${heroOver ? 'Anggaran belanja terlewat' : 'Sisa anggaran belanja'}</span>
+            ${heroVerdictBadge}
+          </div>
+
+          <div class="hero-verdict-main">
+            <div class="hero-verdict-figure tabular ${heroOver ? 'text-error' : ''}">${animRpHtml(s.remainingBudget, { hero: true })}</div>
+            <div class="hero-verdict-sub tabular">
+              Terpakai <strong style="color:var(--text);">${animRpHtml(s.totalExpense)}</strong> dari anggaran <strong style="color:var(--text);">${animRpHtml(s.totalBudget)}</strong>
             </div>
           </div>
 
-          ${renderPaceBar(heroPct, s.pacePct, { large: true, isOver: heroOver, animate: animateIntro })}
+          <div class="hero-pace-block">
+            ${renderPaceBar(heroPct, s.pacePct, { large: true, isOver: heroOver, animate: animateIntro })}
+            <div class="row-between text-xs muted tabular" style="gap:8px; margin-top:6px;">
+              <span>Realisasi belanja siklus ini</span>
+              <span>
+                ${s.cycleStatus === 'active' && s.pacePct !== null
+                  ? `Garis hari ke-${daysElapsed}/${cycle.totalDays} (${Math.round(s.pacePct)}%)`
+                  : `${cycle.totalDays} hari siklus`}
+              </span>
+            </div>
+          </div>
 
-          <div class="row-between text-xs muted" style="gap:8px;">
-            <span class="tabular">
-              ${s.cycleStatus === 'active'
-                ? `Jatah harian <strong style="color:var(--text);">${formatRp(s.dailySafeSpend)}</strong>`
-                : `Target gaji <strong style="color:var(--text);">${formatRp(s.budgetObj.incomeTarget || 0)}</strong>`}
-            </span>
-            <span class="tabular">
-              ${s.cycleStatus === 'active'
-                ? `Reset <strong style="color:var(--text);">${s.daysRemaining} hari lagi</strong>`
-                : (s.cycleStatus === 'past' ? 'Siklus selesai' : 'Siklus mendatang')}
-            </span>
+          <div class="hero-metrics-tray">
+            <div class="hero-metric-cell">
+              <span class="hero-metric-k">${s.cycleStatus === 'active' ? 'Jatah Aman / Hari' : 'Rata-rata / Hari'}</span>
+              <span class="hero-metric-v tabular ${s.cycleStatus === 'active' && !heroOver ? 'text-success' : ''}">
+                ${s.cycleStatus === 'active'
+                  ? formatRp(s.dailySafeSpend)
+                  : formatRp(cycle.totalDays > 0 ? s.totalExpense / cycle.totalDays : 0)}
+              </span>
+            </div>
+            <div class="hero-metric-cell">
+              <span class="hero-metric-k">Menuju Gajian</span>
+              <span class="hero-metric-v tabular">
+                ${s.cycleStatus === 'active' ? `${s.daysRemaining} hari lagi` : (s.cycleStatus === 'past' ? 'Selesai' : `${cycle.totalDays} hari`)}
+              </span>
+            </div>
+            <div class="hero-metric-cell">
+              <span class="hero-metric-k">${s.totalIncome > 0 ? 'Pemasukan Masuk' : 'Target Gaji'}</span>
+              <span class="hero-metric-v tabular">
+                ${s.totalIncome > 0 ? animRpHtml(s.totalIncome) : formatRp(s.budgetObj.incomeTarget || 0)}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        ${insightCardHtml}
+
+        <!-- Monarch-Style Cashflow Summary Trio -->
+        <div class="cashflow-trio">
+          <div class="card cashflow-stat-card">
+            <div class="cashflow-stat-head">
+              <span class="kpi-label">Pemasukan Tercatat</span>
+              <span class="cashflow-dir cashflow-dir-in" aria-hidden="true">↙</span>
+            </div>
+            <div class="cashflow-stat-val tabular text-success">${animRpHtml(s.totalIncome)}</div>
+            <div class="kpi-sub tabular">Target: ${formatRp(s.budgetObj.incomeTarget || 0)}</div>
+          </div>
+          <div class="card cashflow-stat-card">
+            <div class="cashflow-stat-head">
+              <span class="kpi-label">Realisasi Belanja</span>
+              <span class="cashflow-dir cashflow-dir-out" aria-hidden="true">↗</span>
+            </div>
+            <div class="cashflow-stat-val tabular">${animRpHtml(s.totalExpense)}</div>
+            <div class="kpi-sub">${expDeltaBadge}</div>
+          </div>
+          <div class="card cashflow-stat-card">
+            <div class="cashflow-stat-head">
+              <span class="kpi-label">Sisa Kas Bersih</span>
+              <span class="cashflow-dir cashflow-dir-net" aria-hidden="true">◆</span>
+            </div>
+            <div class="cashflow-stat-val tabular ${s.freeCashAfterSavings < 0 ? 'text-error' : ''}">${animRpHtml(s.freeCashAfterSavings, { withSign: true })}</div>
+            <div class="kpi-sub">Setelah belanja &amp; tabungan</div>
           </div>
         </div>
 
         ${savingsAchievementCardHtml}
         ${debtOverviewCardHtml}
-
-        ${insightCardHtml}
-
-        <div class="two-col">
-          <div class="card card-pad">
-            <div class="kpi-label">Realisasi Pengeluaran</div>
-            <div class="kpi-value tabular">${animRpHtml(s.totalExpense)}</div>
-            <div class="kpi-sub tabular">Target Gaji/Masuk: ${formatRp(s.budgetObj.incomeTarget || 0)}</div>
-          </div>
-          <div class="card card-pad">
-            <div class="kpi-label">Pemasukan Tercatat</div>
-            <div class="kpi-value tabular text-success">${animRpHtml(s.totalIncome)}</div>
-            <div class="kpi-sub tabular">Sisa bersih setelah nabung: <strong style="color:var(--text);">${animRpHtml(s.freeCashAfterSavings, { withSign: true })}</strong></div>
-          </div>
-        </div>
 
         ${(() => {
           const wb = computeWalletBalances();
@@ -4541,25 +4675,32 @@ function jsonOut(obj) {
                 <div>
                   <div class="row-wrap" style="gap:8px;">
                     <h2 class="h2">Dompet &amp; Rekening</h2>
-                    <span class="badge badge-neutral tabular">Total: ${animRpHtml(wb.totalBalance)}</span>
+                    <span class="badge badge-neutral tabular">Total ${animRpHtml(wb.totalBalance)}</span>
                   </div>
-                  <div class="text-xs muted">Gaji masuk ke rekening utama, lalu bisa dipindah ke dompet lain.</div>
+                  <div class="text-xs muted">Saldo lintas rekening bank, e-wallet, dan kas tunai</div>
                 </div>
                 <div class="row-wrap" style="gap:6px;">
                   ${wb.list.length >= 2 ? `<button id="btn-wallet-transfer" class="btn btn-secondary btn-sm">Transfer</button>` : ''}
-                  <button id="btn-add-wallet" class="btn btn-primary btn-sm">+ Dompet</button>
+                  <button id="btn-add-wallet" class="btn btn-secondary btn-sm">+ Dompet</button>
                 </div>
               </div>
               <div class="wallet-grid">
-                ${wb.list.map(w => `
-                  <button type="button" class="wallet-card-item edit-wallet-btn" data-wallet-id="${esc(w.id)}">
-                    <div class="row-between" style="gap:6px;">
-                      <span class="font-bold text-sm truncate">${esc(w.name)}</span>
-                      ${w.id === MAIN_WALLET_ID || w.isPrimary ? `<span class="badge badge-primary" style="font-size:10px; padding:1px 6px;">Utama</span>` : `<span class="text-xs muted">${esc(WALLET_TYPE_LABELS[w.type] || 'Dompet')}</span>`}
-                    </div>
-                    <div class="kpi-value tabular ${w.balance < 0 ? 'text-error' : ''}" style="font-size:18px; margin-top:6px;">${animRpHtml(w.balance)}</div>
-                  </button>
-                `).join('')}
+                ${wb.list.map(w => {
+                  const isMain = w.id === MAIN_WALLET_ID || w.isPrimary;
+                  return `
+                    <button type="button" class="wallet-card-item edit-wallet-btn" data-wallet-id="${esc(w.id)}">
+                      <div class="wallet-tile-top">
+                        <span class="wallet-tile-icon" aria-hidden="true">${walletIconSvg(w.type)}</span>
+                        <div class="wallet-tile-meta">
+                          <span class="font-bold text-sm truncate">${esc(w.name)}</span>
+                          <span class="text-xs muted">${esc(WALLET_TYPE_LABELS[w.type] || 'Rekening')}</span>
+                        </div>
+                        ${isMain ? `<span class="badge badge-primary" style="font-size:10px; padding:1px 7px;">Utama</span>` : ''}
+                      </div>
+                      <div class="wallet-tile-bal tabular ${w.balance < 0 ? 'text-error' : ''}">${animRpHtml(w.balance)}</div>
+                    </button>
+                  `;
+                }).join('')}
               </div>
             </div>
           `;
@@ -4569,13 +4710,13 @@ function jsonOut(obj) {
           <div class="card card-pad stack-sm">
             <div class="row-between">
               <div>
-                <h2 class="h2">Realisasi Anggaran per Kategori</h2>
-                <div class="text-xs muted">Perbandingan dana terpakai terhadap budget ${esc(cycle.label)}</div>
+                <h2 class="h2">Realisasi per Kategori</h2>
+                <div class="text-xs muted">Laju belanja dibanding anggaran ${esc(cycle.label)}</div>
               </div>
               <button id="btn-edit-budget-link" class="btn btn-secondary btn-sm">Atur Budget</button>
             </div>
             <div class="stack-sm">
-              ${catCardsHtml || `<div class="surface-subtle text-xs muted" style="padding:22px; text-align:center;">Belum ada kategori dianggarkan. Buat kategori Anda sendiri di tab <strong>Anggaran</strong>.</div>`}
+              ${catCardsHtml || `<div class="surface-subtle text-xs muted" style="padding:22px; text-align:center;">Belum ada kategori dianggarkan. Buat kategori sesuai kebutuhan Anda di tab <strong>Anggaran</strong>.</div>`}
               ${uncatRowHtml}
             </div>
           </div>
@@ -4585,7 +4726,7 @@ function jsonOut(obj) {
               <div class="row-between" style="flex-wrap:wrap; gap:8px;">
                 <h2 class="h2">Analisis Pengeluaran</h2>
                 <div class="chart-mode-tabs" role="tablist" aria-label="Mode grafik pengeluaran">
-                  <button type="button" class="chart-mode-btn ${overviewChartMode === 'donut' ? 'active' : ''}" data-chart-mode="donut">Donut Porsi</button>
+                  <button type="button" class="chart-mode-btn ${overviewChartMode === 'donut' ? 'active' : ''}" data-chart-mode="donut">Porsi</button>
                   <button type="button" class="chart-mode-btn ${overviewChartMode === 'budget' ? 'active' : ''}" data-chart-mode="budget">vs Budget</button>
                 </div>
               </div>
@@ -4597,10 +4738,10 @@ function jsonOut(obj) {
                 <h2 class="h2">Transaksi Terbaru</h2>
                 <button id="btn-see-all-tx" class="btn btn-ghost btn-sm text-primary">Lihat semua (${s.txs.length})</button>
               </div>
-              <div>
-                ${recentHtml || `<div class="text-xs muted" style="padding:16px 0; text-align:center;">Belum ada transaksi di siklus ini.</div>`}
+              <div class="recent-tx-list">
+                ${recentHtml || `<div class="text-xs muted" style="padding:18px 0; text-align:center;">Belum ada transaksi tercatat di siklus ini</div>`}
               </div>
-              <button id="btn-quick-import-mybca" class="btn btn-secondary" style="width:100%;">Impor Screenshot myBCA</button>
+              <button id="btn-quick-import-mybca" class="btn btn-secondary" style="width:100%;">Impor Mutasi / Screenshot myBCA</button>
             </div>
           </div>
         </div>

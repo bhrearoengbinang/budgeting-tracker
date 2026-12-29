@@ -59,16 +59,17 @@
         </div>
       </div>
 
-      <div class="header-controls">
+      <div class="period-bar">
         <div class="cycle-switcher">
-          <button id="btn-prev-cycle" class="btn btn-ghost btn-icon" title="Siklus sebelumnya" aria-label="Siklus sebelumnya">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"></polyline></svg>
+          <button id="btn-prev-cycle" class="btn btn-ghost btn-icon cycle-nav-btn" title="Siklus sebelumnya" aria-label="Siklus sebelumnya">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
           </button>
           <button id="btn-cycle-label" class="cycle-label-btn tabular" title="Klik untuk melihat pengaturan tanggal gajian">Memuat...</button>
-          <button id="btn-next-cycle" class="btn btn-ghost btn-icon" title="Siklus berikutnya" aria-label="Siklus berikutnya">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"></polyline></svg>
+          <button id="btn-next-cycle" class="btn btn-ghost btn-icon cycle-nav-btn" title="Siklus berikutnya" aria-label="Siklus berikutnya">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
           </button>
         </div>
+        <div id="cycle-banner" class="cycle-banner-inline"></div>
       </div>
     </header>
 
@@ -76,16 +77,13 @@
     <section id="pwa-install-banner" class="card install-banner hidden">
       <div class="text-xs">
         <div id="pwa-install-banner-title" class="font-bold">Pasang GajianFlow di Layar Utama</div>
-        <div id="pwa-install-banner-desc" class="muted">Tampilan layar penuh &amp; tetap dapat dipakai offline.</div>
+        <div id="pwa-install-banner-desc" class="muted">Akses instan layar penuh &amp; tetap berjalan saat offline</div>
       </div>
       <div class="row">
         <button id="btn-dismiss-install" class="btn btn-ghost btn-sm">Nanti</button>
         <button id="btn-trigger-install" class="btn btn-primary btn-sm">Pasang</button>
       </div>
     </section>
-
-    <!-- Active Payday Cycle Strip -->
-    <section id="cycle-banner" class="card cycle-banner"></section>
 
     <!-- Desktop Tabs -->
     <nav class="desktop-tabs" aria-label="Navigasi desktop">
