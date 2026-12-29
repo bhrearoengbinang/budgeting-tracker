@@ -1959,7 +1959,25 @@ tbody tr:hover { background: var(--surface-subtle); }
 
 .move-cat-btn:disabled { opacity: 0.28; cursor: not-allowed; pointer-events: none; }
 
-/* Auth & Allowlist Access Gate */
+/* Header Logo Image */
+.brand-icon-img {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 1px solid var(--border);
+  display: block;
+}
+@media (max-width: 460px) {
+  .brand-icon-img {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+  }
+}
+
+/* Auth & Allowlist Access Gate — Commercial Fintech Login Page */
 .auth-gate-backdrop {
   position: fixed;
   inset: 0;
@@ -1968,47 +1986,361 @@ tbody tr:hover { background: var(--surface-subtle); }
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
+  padding: 20px 16px;
+  overflow-y: auto;
 }
 .auth-gate-backdrop.hidden {
   display: none;
 }
-.auth-gate-card {
+.auth-gate-card.auth-gate-compact {
   width: 100%;
-  max-width: 400px;
+  max-width: 420px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 20px;
-  padding: 26px 22px;
-  box-shadow: var(--shadow-lg, 0 18px 40px rgba(15, 23, 42, 0.14));
+  padding: 28px 24px;
+  box-shadow: var(--shadow-lg);
+}
+.auth-checking-wrap {
   display: flex;
   flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+  padding: 12px 0;
+}
+.auth-checking-title {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.auth-logo-lg {
+  width: 60px;
+  height: 60px;
+  border-radius: 16px;
+  object-fit: cover;
+  border: 1px solid var(--border);
+}
+.auth-logo-md {
+  width: 46px;
+  height: 46px;
+  border-radius: 13px;
+  object-fit: cover;
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.auth-logo-sm {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  object-fit: cover;
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+@keyframes authPulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(0.96); opacity: 0.85; }
+}
+.auth-logo-pulse {
+  animation: authPulse 1.8s ease-in-out infinite;
+}
+
+.auth-denied-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   gap: 14px;
   text-align: center;
 }
-.auth-gate-icon {
-  width: 48px;
-  height: 48px;
-  margin: 0 auto;
+.auth-denied-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+.auth-denied-icon {
+  width: 46px;
+  height: 46px;
   border-radius: 14px;
-  background: var(--primary);
-  color: #fff;
+  background: var(--warning-soft);
+  color: var(--warning);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-weight: 700;
-  font-size: 19px;
 }
-.auth-gate-email-pill {
-  display: inline-block;
-  padding: 5px 10px;
-  border-radius: 999px;
-  background: var(--surface-subtle);
+.auth-denied-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 4px;
+}
+.auth-denied-actions .btn {
+  flex: 1;
+  min-width: 140px;
+  justify-content: center;
+}
+
+/* Split Commercial Login Layout */
+.auth-gate-shell {
+  width: 100%;
+  max-width: 920px;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 24px;
+  align-items: center;
+  margin: auto;
+}
+@media (min-width: 820px) {
+  .auth-gate-shell {
+    grid-template-columns: 1.15fr 0.85fr;
+    gap: 44px;
+    padding: 16px;
+  }
+}
+.auth-hero-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  text-align: left;
+}
+.auth-brand-lockup {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.auth-brand-name {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+}
+.auth-brand-tag {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+.auth-hero-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.auth-headline {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.22;
+  letter-spacing: -0.03em;
+  color: var(--text);
+}
+@media (min-width: 820px) {
+  .auth-headline {
+    font-size: 32px;
+  }
+}
+.auth-lead {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.58;
+  color: var(--text-muted);
+}
+.auth-flow-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface);
   border: 1px solid var(--border);
   font-size: 12px;
   font-weight: 600;
   color: var(--text);
+}
+.auth-flow-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.auth-flow-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+.auth-flow-arrow {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+.auth-feature-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.auth-feature-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.auth-feature-list li strong {
+  display: block;
+  color: var(--text);
+  font-weight: 600;
+}
+.auth-feature-list li span {
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+.auth-feat-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--savings-soft);
+  color: var(--savings);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+/* Right Action Card */
+.auth-action-panel {
+  width: 100%;
+}
+.auth-action-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 26px 22px;
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  text-align: left;
+}
+.auth-action-top {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.auth-eyebrow {
+  display: inline-block;
+  align-self: flex-start;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--savings);
+  background: var(--savings-soft);
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+.auth-action-title {
+  margin: 2px 0 0;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+.auth-action-sub {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+.btn-google-signin {
+  width: 100%;
+  height: 46px;
+  padding: 0 16px;
+  border-radius: 12px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: var(--shadow-sm);
+  transition: background 140ms ease, border-color 140ms ease, transform 90ms ease;
+}
+.btn-google-signin:hover {
+  background: var(--surface-subtle);
+  border-color: var(--text-muted);
+}
+.btn-google-signin:active {
+  transform: scale(0.99);
+}
+[data-theme="dark"] .btn-google-signin {
+  background: #ffffff;
+  color: #1c2630;
+  border-color: #ffffff;
+}
+[data-theme="dark"] .btn-google-signin:hover {
+  background: #eef3f7;
+}
+.auth-error-box {
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--error-soft);
+  color: var(--error);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.auth-trust-note {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--text-muted);
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  line-height: 1.4;
+}
+.auth-trust-note svg {
+  flex-shrink: 0;
+  color: var(--savings);
+}
+.auth-gate-email-pill {
+  display: inline-block;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
   word-break: break-all;
+}
+
+@media (max-width: 819px) {
+  .auth-gate-backdrop {
+    align-items: flex-start;
+    padding-top: 24px;
+    padding-bottom: 32px;
+  }
+  .auth-feature-list {
+    display: none;
+  }
+  .auth-headline {
+    font-size: 22px;
+  }
+  .auth-action-card {
+    padding: 22px 18px;
+  }
 }
 
 /* Admin Allowlist Panel */

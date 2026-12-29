@@ -503,26 +503,41 @@ function jsonOut(obj) {
     gate.classList.remove('hidden');
 
     if (accessState === 'checking') {
+      card.className = 'auth-gate-card auth-gate-compact';
       card.innerHTML = `
-        <div class="auth-gate-icon tabular">25</div>
-        <div class="h2">GajianFlow</div>
-        <div class="text-sm muted">Memeriksa izin akses akun Anda...</div>
+        <div class="auth-checking-wrap">
+          <img src="./icons/icon-192.png" alt="GajianFlow" class="auth-logo-lg auth-logo-pulse" width="60" height="60" />
+          <div class="auth-checking-title">GajianFlow</div>
+          <div class="text-sm muted">Menyiapkan ruang keuangan Anda...</div>
+        </div>
       `;
       return;
     }
 
     if (accessState === 'denied') {
       const emailText = currentUser && currentUser.email ? currentUser.email : 'Akun tidak dikenal';
+      card.className = 'auth-gate-card auth-gate-compact';
       card.innerHTML = `
-        <div class="auth-gate-icon" style="background:var(--error, #dc2626);">!</div>
-        <div class="h2">Akses Ditolak</div>
-        <div><span class="auth-gate-email-pill">${esc(emailText)}</span></div>
-        <div class="text-sm muted">
-          Akun ini belum didaftarkan untuk menggunakan aplikasi. Hubungi admin (<strong>${esc(ADMIN_EMAIL)}</strong>) untuk mendapatkan izin akses.
-        </div>
-        <div class="row-wrap" style="justify-content:center; gap:8px; margin-top:4px;">
-          <button type="button" id="btn-gate-retry" class="btn btn-secondary btn-sm">Cek Ulang</button>
-          <button type="button" id="btn-gate-logout" class="btn btn-primary btn-sm">Ganti Akun / Keluar</button>
+        <div class="auth-denied-wrap">
+          <div class="auth-denied-head">
+            <img src="./icons/icon-192.png" alt="GajianFlow" class="auth-logo-sm" width="40" height="40" />
+            <div style="text-align:left; min-width:0;">
+              <div class="font-bold" style="font-size:15px;">GajianFlow</div>
+              <div class="text-xs muted">Alur Uang Setelah Gajian</div>
+            </div>
+          </div>
+          <div class="auth-denied-icon" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+          </div>
+          <div class="h2" style="margin:0;">Akun Belum Terdaftar</div>
+          <div><span class="auth-gate-email-pill">${esc(emailText)}</span></div>
+          <p class="text-sm muted" style="margin:0; line-height:1.55;">
+            Akses GajianFlow saat ini hanya tersedia bagi akun yang telah diaktivasi. Hubungi admin (<strong>${esc(ADMIN_EMAIL)}</strong>) untuk mendaftarkan email Anda.
+          </p>
+          <div class="auth-denied-actions">
+            <button type="button" id="btn-gate-retry" class="btn btn-secondary">Cek Ulang Akses</button>
+            <button type="button" id="btn-gate-logout" class="btn btn-primary">Ganti Akun Google</button>
+          </div>
         </div>
       `;
       document.getElementById('btn-gate-retry')?.addEventListener('click', () => {
@@ -532,17 +547,106 @@ function jsonOut(obj) {
       return;
     }
 
-    // unauthenticated
+    // unauthenticated — commercial-grade split login page
+    card.className = 'auth-gate-shell';
     card.innerHTML = `
-      <div class="auth-gate-icon tabular">25</div>
-      <div class="h2">Masuk ke GajianFlow</div>
-      <div class="text-sm muted">
-        Aplikasi ini bersifat privat dan hanya dapat digunakan oleh akun Google yang diizinkan oleh admin.
+      <div class="auth-hero-panel">
+        <div class="auth-brand-lockup">
+          <img src="./icons/icon-192.png" alt="GajianFlow" class="auth-logo-md" width="46" height="46" />
+          <div style="min-width:0;">
+            <div class="auth-brand-name">GajianFlow</div>
+            <div class="auth-brand-tag">Alur Uang Setelah Gajian</div>
+          </div>
+        </div>
+
+        <div class="auth-hero-copy">
+          <h1 class="auth-headline">Atur alur gajian tanpa bocor di tengah bulan.</h1>
+          <p class="auth-lead">
+            Kelola siklus gajian tanggal 25, pisahkan pos tabungan dan cicilan, serta pantau jatah belanja harian dalam satu dashboard yang tenang.
+          </p>
+        </div>
+
+        <div class="auth-flow-strip" aria-hidden="true">
+          <div class="auth-flow-step">
+            <span class="auth-flow-dot" style="background:var(--success);"></span>
+            <span>Gaji Masuk</span>
+          </div>
+          <span class="auth-flow-arrow">→</span>
+          <div class="auth-flow-step">
+            <span class="auth-flow-dot" style="background:var(--chart-1);"></span>
+            <span>Pos Budget</span>
+          </div>
+          <span class="auth-flow-arrow">→</span>
+          <div class="auth-flow-step">
+            <span class="auth-flow-dot" style="background:var(--savings);"></span>
+            <span>Tabungan</span>
+          </div>
+          <span class="auth-flow-arrow">→</span>
+          <div class="auth-flow-step">
+            <span class="auth-flow-dot" style="background:var(--warning);"></span>
+            <span>Jatah Harian</span>
+          </div>
+        </div>
+
+        <ul class="auth-feature-list">
+          <li>
+            <span class="auth-feat-icon" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+            </span>
+            <div>
+              <strong>Siklus Gajian Fleksibel</strong>
+              <span>Otomatis mengikuti tanggal 25 hari kerja atau jadwal kustom tiap bulan.</span>
+            </div>
+          </li>
+          <li>
+            <span class="auth-feat-icon" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"></path><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"></path><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"></path></svg>
+            </span>
+            <div>
+              <strong>Multi Dompet, Tabungan &amp; Mutasi</strong>
+              <span>Catat cepat lewat teks, impor mutasi myBCA, dan pantau progres target tabungan.</span>
+            </div>
+          </li>
+          <li>
+            <span class="auth-feat-icon" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
+            </span>
+            <div>
+              <strong>Sinkron Cloud &amp; Privasi Penuh</strong>
+              <span>Data terisolasi per akun Google di cloud dan tetap nyaman dipakai sebagai PWA.</span>
+            </div>
+          </li>
+        </ul>
       </div>
-      <button type="button" id="btn-gate-login" class="btn btn-primary" style="width:100%; justify-content:center;">
-        Masuk dengan Google
-      </button>
-      ${lastSyncError ? `<div class="text-xs text-error">${esc(lastSyncError)}</div>` : ''}
+
+      <div class="auth-action-panel">
+        <div class="auth-action-card">
+          <div class="auth-action-top">
+            <span class="auth-eyebrow">Akses Anggota</span>
+            <h2 class="auth-action-title">Masuk ke GajianFlow</h2>
+            <p class="auth-action-sub">
+              Gunakan akun Google Anda untuk menyinkronkan catatan keuangan di semua perangkat.
+            </p>
+          </div>
+
+          <button type="button" id="btn-gate-login" class="btn-google-signin">
+            <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+              <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+              <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+              <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+              <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+            </svg>
+            <span>Lanjutkan dengan Google</span>
+          </button>
+
+          ${lastSyncError ? `<div class="auth-error-box">${esc(lastSyncError)}</div>` : ''}
+
+          <div class="auth-trust-note">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+            <span>Terenkripsi &amp; privat per akun · Akses berbasis lisensi terdaftar</span>
+          </div>
+        </div>
+      </div>
     `;
     document.getElementById('btn-gate-login')?.addEventListener('click', () => signInWithGoogle());
   }
