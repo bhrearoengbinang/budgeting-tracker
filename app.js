@@ -7,7 +7,7 @@
   const MONTH_NAMES = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
   const MONTH_SHORT = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
   const DAY_SHORT = ['Min','Sen','Sel','Rab','Kam','Jum','Sab'];
-  const CHART_COLORS = ['var(--chart-1)','var(--chart-2)','var(--chart-3)','var(--chart-4)','var(--chart-5)','var(--chart-6)'];
+  const CHART_COLORS = ['var(--chart-1)','var(--chart-2)','var(--chart-3)','var(--chart-4)','var(--chart-5)','var(--chart-6)','var(--chart-7)','var(--chart-8)','var(--chart-9)','var(--chart-10)','var(--chart-11)','var(--chart-12)'];
 
   // =========================================================================
   // 2. DATE & PAYDAY CYCLE ENGINE (25th WEEKDAY & MANUAL OVERRIDE)
@@ -4138,6 +4138,17 @@ function jsonOut(obj) {
       });
     }
     spendSlices.sort((a, b) => b.actual - a.actual);
+    const usedSliceColors = new Set();
+    spendSlices.forEach((slice, i) => {
+      if (slice.color && !usedSliceColors.has(slice.color)) {
+        usedSliceColors.add(slice.color);
+        return;
+      }
+      const fallback = CHART_COLORS.find(c => !usedSliceColors.has(c));
+      const picked = fallback || `hsl(${Math.round((i * 137.508) % 360)}, 62%, 52%)`;
+      slice.color = picked;
+      usedSliceColors.add(picked);
+    });
 
     // Smart Spending Insight Card (Money Journal-style actionable nudge)
     const insightItems = [];
@@ -4596,9 +4607,9 @@ function jsonOut(obj) {
           </div>
 
           <div class="hero-verdict-main">
-            <div class="hero-verdict-figure tabular ${heroOver ? 'text-error' : ''}">${animRpHtml(s.remainingBudget, { hero: true })}</div>
+            <div class="hero-verdict-figure tabular ${heroOver ? 'text-error' : 'text-success'}">${animRpHtml(s.remainingBudget, { hero: true })}</div>
             <div class="hero-verdict-sub tabular">
-              Terpakai <strong style="color:var(--text);">${animRpHtml(s.totalExpense)}</strong> dari anggaran <strong style="color:var(--text);">${animRpHtml(s.totalBudget)}</strong>
+              Terpakai <strong class="text-error">${animRpHtml(s.totalExpense)}</strong> dari anggaran <strong style="color:var(--text);">${animRpHtml(s.totalBudget)}</strong>
             </div>
           </div>
 
@@ -4655,7 +4666,7 @@ function jsonOut(obj) {
               <span class="kpi-label">Realisasi Belanja</span>
               <span class="cashflow-dir cashflow-dir-out" aria-hidden="true">↗</span>
             </div>
-            <div class="cashflow-stat-val tabular">${animRpHtml(s.totalExpense)}</div>
+            <div class="cashflow-stat-val tabular text-error">${animRpHtml(s.totalExpense)}</div>
             <div class="kpi-sub">${expDeltaBadge}</div>
           </div>
           <div class="card cashflow-stat-card">

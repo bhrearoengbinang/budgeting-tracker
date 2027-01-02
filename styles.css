@@ -51,10 +51,16 @@
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --chart-1: #356384;
   --chart-2: #24785c;
-  --chart-3: #5b7b8c;
-  --chart-4: #b87e3c;
-  --chart-5: #77648f;
-  --chart-6: #c2463a;
+  --chart-3: #d97706;
+  --chart-4: #7c3aed;
+  --chart-5: #c2463a;
+  --chart-6: #0891b2;
+  --chart-7: #db2777;
+  --chart-8: #65a30d;
+  --chart-9: #4f46e5;
+  --chart-10: #b45309;
+  --chart-11: #0f766e;
+  --chart-12: #64748b;
   --radius: 16px;
   --radius-sm: 10px;
 }
@@ -110,10 +116,16 @@
   --shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.56);
   --chart-1: #7cb3d9;
   --chart-2: #52c497;
-  --chart-3: #83a8bd;
-  --chart-4: #dfa460;
-  --chart-5: #ab95c7;
-  --chart-6: #e5776c;
+  --chart-3: #f59e0b;
+  --chart-4: #a78bfa;
+  --chart-5: #f87171;
+  --chart-6: #22d3ee;
+  --chart-7: #f472b6;
+  --chart-8: #a3e635;
+  --chart-9: #818cf8;
+  --chart-10: #fb923c;
+  --chart-11: #2dd4bf;
+  --chart-12: #94a3b8;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
